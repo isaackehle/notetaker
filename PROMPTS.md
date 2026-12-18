@@ -560,3 +560,22 @@ endpoint. First run caught a wrong expectation (the duplicate keeps the source's
 not a second child) — counts corrected, not the code. Design doc endpoint list + schema list updated; README and the
 `local-smoke-test` skill coverage lists updated. `tsc`, `oxlint`, `oxfmt`, `rumdl` clean; smoke 26/26.
 Committed as `40947d7`.
+
+---
+
+## 38. Tenant identity from a server-verified credential, not a self-declared header
+
+**Tool:** Pi.dev
+
+> change the tenant identification so that identity is a server-verified credential that yields the `tenantId`,
+> replacing the current self-declared header approach.
+
+Result: replaced the self-declared `x-tenant` header with an API-key credential. New migration `0002_api_keys.sql`
+(adds `api_keys`: tenant_id FK + sha-256 `key_hash`, unique, indexed); `src/lib/auth.ts` now resolves `tenantId`
+from the `x-api-key` header's hash and returns null (401) when missing/unknown — requests can no longer name or
+auto-create their tenant. New `scripts/provision.ts` (`bun run provision -- <slug> [label]`) issues keys
+out-of-band, storing only the hash; plaintext is never persisted. `ensure-db.ts` applies all migrations in filename
+order (idempotent); `db:apply` loops over the directory too. Smoke test provisions throwaway tenants+keys via SQL,
+checks missing/unknown key → 401, and cleans up (keys cascade). README, design doc, local-smoke-test skill, and
+run_me_local.sh updated. `tsc`, `oxlint`, `oxfmt`, `rumdl` clean; smoke 34/34; provision verified against the real
+DB (hash stored, no plaintext leak) and its throwaway tenant removed. Committed as `ce1023a`.
