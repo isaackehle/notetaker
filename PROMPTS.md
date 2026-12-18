@@ -579,3 +579,19 @@ order (idempotent); `db:apply` loops over the directory too. Smoke test provisio
 checks missing/unknown key → 401, and cleans up (keys cascade). README, design doc, local-smoke-test skill, and
 run_me_local.sh updated. `tsc`, `oxlint`, `oxfmt`, `rumdl` clean; smoke 34/34; provision verified against the real
 DB (hash stored, no plaintext leak) and its throwaway tenant removed. Committed as `ce1023a`.
+
+---
+
+## 39. Slug validation, stale-doc fix, RLS parked, and the 0.1.0 changeset
+
+**Tool:** Pi.dev
+
+> do 2, 3, RLS as a future implementation, 5. do the changeset magic
+
+Result: follow-ups to the audit after the API-key auth change. (2) `scripts/provision.ts` now rejects tenant slugs
+outside `^[a-z0-9][a-z0-9-]{0,62}$` before touching the DB. (3) `docs/future_deployment_plan.md` no longer claims
+`ssl: "require"` is hardcoded in `src/lib/db.ts` — it follows the connection string's `sslmode`. RLS parked as a new
+"Row-Level Security (RLS) — future hardening" section in the same doc: query-layer tenant filtering stays, RLS becomes
+defense-in-depth when hosting lands. (5) Changeset `.changeset/tenant-api-key-auth.md` (minor — private 0.x package,
+kept below 1.0) consumed via `changeset version`; version committed and tagged `v0.1.0` (annotated, matching the
+`v`-prefix precedent). Commits: `40aee0d` (slug validation), `ec77216` (docs/RLS), `9e45880` (version 0.1.0).
