@@ -1,5 +1,7 @@
 # Notetaker
 
+See [docs/design_doc.md](docs/design_doc.md) for goals, API surface, schema, and implementation details.
+
 ## Design Decisions
 
 ### Database, deployment, hosting
