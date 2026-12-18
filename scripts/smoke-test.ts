@@ -20,6 +20,7 @@ if (process.env.DATABASE_URL === undefined || process.env.DATABASE_URL.length ==
 // pool's module-level throw.
 const { app } = await import("../src/server");
 const { sql } = await import("../src/lib/db");
+const { hashApiKey } = await import("../src/lib/auth");
 const { join } = await import("node:path");
 
 // --- bootstrap: the same first-start path run_me_local.sh uses -----------------
@@ -58,6 +59,28 @@ const author = "Smoke Tester"; // exercises x-author normalization
 const server = Bun.serve({ port: 0, fetch: app.fetch });
 const base = `http://127.0.0.1:${server.port}`;
 
+// Provision the throwaway tenants + API keys the same way `bun run provision`
+// does (tenants row + sha-256 hash in api_keys). Plaintext keys stay local to
+// this run; cleanup deletes the tenants and the keys cascade.
+const keyA = `nt_smoke_a_${stamp}`;
+const keyB = `nt_smoke_b_${stamp}`;
+const tenantIdA = await provisionTenant(tenantA, keyA);
+const tenantIdB = await provisionTenant(tenantB, keyB);
+
+async function provisionTenant(slug: string, key: string): Promise<string> {
+  const [tenant] = await sql<{ id: string }[]>`
+    insert into tenants (slug)
+    values (${slug})
+    on conflict (slug) do update set slug = excluded.slug
+    returning id
+  `;
+  await sql`
+    insert into api_keys (tenant_id, key_hash, label)
+    values (${tenant.id}, ${hashApiKey(key)}, 'smoke')
+  `;
+  return tenant.id;
+}
+
 interface ApiResult {
   status: number;
   json: unknown;
@@ -66,12 +89,12 @@ interface ApiResult {
 async function req(
   method: string,
   path: string,
-  options: { tenant?: string | null; body?: unknown; author?: string } = {},
+  options: { apiKey?: string | null; body?: unknown; author?: string } = {},
 ): Promise<ApiResult> {
-  const tenant = options.tenant === undefined ? tenantA : options.tenant;
+  const apiKey = options.apiKey === undefined ? keyA : options.apiKey;
   const headers = new Headers({ "content-type": "application/json" });
-  if (tenant !== null) {
-    headers.set("x-tenant", tenant);
+  if (apiKey !== null) {
+    headers.set("x-api-key", apiKey);
   }
   if (options.author !== undefined) {
     headers.set("x-author", options.author);
@@ -106,15 +129,18 @@ try {
   console.log(`smoke: ${base} — tenants ${tenantA} / ${tenantB}\n`);
 
   // Health + auth gate.
-  const health = await req("GET", "/health", { tenant: null });
+  const health = await req("GET", "/health", { apiKey: null });
   check(
     "health reports db up",
     health.status === 200 && field<boolean>(health.json, "ok") === true,
     `status ${health.status}`,
   );
 
-  const noTenant = await req("GET", "/notes", { tenant: null });
-  check("missing x-tenant rejected", noTenant.status === 401, `status ${noTenant.status}`);
+  const noKey = await req("GET", "/notes", { apiKey: null });
+  check("missing x-api-key rejected", noKey.status === 401, `status ${noKey.status}`);
+
+  const badKey = await req("GET", "/notes", { apiKey: "nt_not_a_real_key" });
+  check("unknown x-api-key rejected", badKey.status === 401, `status ${badKey.status}`);
 
   // Create: parent, then child under it.
   const parent = await req("POST", "/notes", {
@@ -148,7 +174,7 @@ try {
   check("self-parent rejected", selfParent.status === 422, `status ${selfParent.status}`);
 
   const crossTenantParent = await req("POST", "/notes", {
-    tenant: tenantB,
+    apiKey: keyB,
     body: { title: "B note", content: "b", parentId },
   });
   check("cross-tenant parent rejected", crossTenantParent.status === 422, `status ${crossTenantParent.status}`);
@@ -249,10 +275,10 @@ try {
     upsertCreate.status === 200 && typeof field<string>(upsertCreate.json, "id") === "string",
   );
 
-  // Tenant isolation: B cannot see or fetch A's notes.
-  const otherList = await req("GET", "/notes", { tenant: tenantB });
-  const otherGet = await req("GET", `/notes/${String(parentId)}`, { tenant: tenantB });
-  const otherChildren = await req("GET", `/notes/${String(parentId)}/children`, { tenant: tenantB });
+  // Tenant isolation: B's key resolves to B's tenant and cannot see A's notes.
+  const otherList = await req("GET", "/notes", { apiKey: keyB });
+  const otherGet = await req("GET", `/notes/${String(parentId)}`, { apiKey: keyB });
+  const otherChildren = await req("GET", `/notes/${String(parentId)}/children`, { apiKey: keyB });
   check(
     "tenant isolation",
     otherList.status === 200 && rows(otherList).length === 0 && otherGet.status === 404 && otherChildren.status === 404,
@@ -332,17 +358,12 @@ try {
   await server.stop();
 
   // --- auto-cleanup: remove every tenant and note this run created ---------------
-  const tenantRows = await sql<{ id: string }[]>`
-    select id from tenants where slug = any(${[tenantA, tenantB]})
-  `;
-  const tenantIds = tenantRows.map((row) => row.id);
-  if (tenantIds.length > 0) {
-    // Detach first so the self-referencing parent_id FK never dangles, then
-    // notes before tenants (FK order).
-    await sql`update notes set parent_id = null where tenant_id = any(${tenantIds})`;
-    await sql`delete from notes where tenant_id = any(${tenantIds})`;
-    await sql`delete from tenants where id = any(${tenantIds})`;
-  }
+  const tenantIds = [tenantIdA, tenantIdB];
+  // Detach first so the self-referencing parent_id FK never dangles, then
+  // notes before tenants (FK order). api_keys rows cascade with the tenants.
+  await sql`update notes set parent_id = null where tenant_id = any(${tenantIds})`;
+  await sql`delete from notes where tenant_id = any(${tenantIds})`;
+  await sql`delete from tenants where id = any(${tenantIds})`;
   const leftover = await sql<{ count: number }[]>`
     select count(*)::int as count from tenants where slug like ${"smoke-%"}
   `;

@@ -1,6 +1,8 @@
 // First-run DB bootstrap for run_me_local. Idempotent — safe on every start:
 // 1. create the database from DATABASE_URL if it doesn't exist,
-// 2. apply supabase/migrations/0001_init.sql if the schema is missing.
+// 2. apply every supabase/migrations/*.sql in filename order. All migrations
+//    are written to be idempotent (create ... if not exists / create or
+//    replace), so re-applying an already-applied schema is a no-op.
 // Needs the `postgres` dependency (installed by bun install); no psql required.
 import { join } from "node:path";
 import postgres, { type Sql } from "postgres";
@@ -35,7 +37,6 @@ for (const url of [maintenance, target]) {
   url.searchParams.set("options", "-c client_min_messages=warning");
 }
 
-let created = false;
 let maint: Sql | undefined;
 try {
   maint = postgres(maintenance.toString(), { max: 1, prepare: false, ssl: sslFor(maintenance) });
@@ -46,7 +47,6 @@ try {
     console.log(`database ${dbname} already exists`);
   } else {
     await maint.unsafe(`create database "${dbname}"`);
-    created = true;
     console.log(`created database ${dbname}`);
   }
 } finally {
@@ -55,18 +55,17 @@ try {
 
 const sql = postgres(target.toString(), { max: 1, prepare: false, ssl: sslFor(target) });
 try {
-  // Sentinel check: the notes table ships with the initial migration.
-  const sentinels = await sql<{ reg: string | null }[]>`
-    select to_regclass('public.notes') as reg
-  `;
-  if (sentinels.length > 0 && sentinels[0].reg !== null) {
-    console.log("schema already applied");
-  } else {
-    const migrationPath = join(import.meta.dir, "..", "supabase", "migrations", "0001_init.sql");
-    const migration = await Bun.file(migrationPath).text();
-    await sql.unsafe(migration);
-    console.log(`applied ${created ? "fresh schema" : "missing schema"}: supabase/migrations/0001_init.sql`);
+  const migrationDir = join(import.meta.dir, "..", "supabase", "migrations");
+  const files = [...new Bun.Glob("*.sql").scanSync({ cwd: migrationDir })].sort();
+  if (files.length === 0) {
+    console.error(`no migrations found in ${migrationDir}`);
+    process.exit(1);
   }
+  for (const file of files) {
+    const migration = await Bun.file(join(migrationDir, file)).text();
+    await sql.unsafe(migration);
+  }
+  console.log(`applied ${files.length} migration${files.length === 1 ? "" : "s"}: ${files.join(", ")}`);
 } finally {
   await sql.end();
 }

@@ -34,7 +34,8 @@ app.get("/health", async (c) => {
   }
 });
 
-// Resolve tenant context for every /notes and /members request, then run the
+// Resolve the tenant from the x-api-key credential for every /notes and
+// /members request, then run the
 // response contract check. Both middlewares must be registered before the
 // routes: Hono only runs middleware that precedes the matched handler.
 app.use("/notes/*", resolveCtx);
@@ -46,7 +47,7 @@ app.use("/notes", validateNoteResponse);
 async function resolveCtx(c: Context<AppEnv>, next: Next): Promise<Response | undefined> {
   const ctx = await resolveContext(c.req.raw.headers);
   if (ctx === null) {
-    return c.json({ error: "Missing or unknown x-tenant header" }, 401);
+    return c.json({ error: "Missing or unknown x-api-key" }, 401);
   }
   c.set("ctx", ctx);
   await next();

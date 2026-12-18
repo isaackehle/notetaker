@@ -23,7 +23,7 @@ passed, 1 = at least one failure.
 ## What it covers
 
 1. health + DB connectivity
-2. auth gate — missing `x-tenant` header is rejected (401)
+2. auth gate — missing and unknown `x-api-key` are rejected (401); tenants and keys are provisioned via SQL the same way `bun run provision` does
 3. note create (parent + child), get by id, patch
 4. parent rules — self-parent and cross-tenant parent are rejected (422)
 5. duplicate, list, search filter, author filter (name normalization), tag filter, date-window filter (`from`/`to`),
@@ -37,9 +37,10 @@ passed, 1 = at least one failure.
 
 ## Cleanup guarantee
 
-Each run creates throwaway tenants `smoke-a-<timestamp>` / `smoke-b-<timestamp>`
-and deletes their notes and tenants in a `finally` block, so cleanup happens even
-when checks fail or the run crashes mid-way. Real tenants are never touched.
+Each run provisions throwaway tenants `smoke-a-<timestamp>` / `smoke-b-<timestamp>`
+with their own API keys, then deletes their notes and tenants in a `finally`
+block (api_keys cascade with the tenants), so cleanup happens even when checks
+fail or the run crashes mid-way. Real tenants are never touched.
 
 ## When to run it
 
