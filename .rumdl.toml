@@ -1,0 +1,43 @@
+# rumdl configuration file
+#
+# Docs: https://rumdl.dev
+
+[global]
+# Files and directories excluded from linting and formatting.
+exclude = [
+  # Common directories
+  ".git",
+  ".github",
+  "node_modules",
+  "vendor",
+  "dist",
+  "build",
+
+  # Vendored third-party skills — tracked from upstream, reflowing them
+  # would create diff noise and break skill updates
+  ".agents",
+
+  # Generated files — produced by tooling, not hand-maintained
+  "CHANGELOG.md",
+  ".changeset",
+
+  # Verbatim records. PROMPTS.md quotes prompts exactly as given, so
+  # reflowing or rewrapping them would corrupt the record.
+  "PROMPTS.md",
+
+  # License text — canonical, must not be reformatted
+  "LICENSE",
+  "LICENSE.md",
+  "LICENSE.txt",
+]
+
+# Respect .gitignore, .ignore and git exclude files when scanning directories
+respect-gitignore = true
+
+[MD013]
+# Project-wide line width, matching .oxfmtrc.json printWidth.
+line-length = 120
+
+# Padded markdown tables are aligned for raw readability and routinely exceed
+# the line width; measuring them would fight the alignment oxfmt applies.
+tables = false

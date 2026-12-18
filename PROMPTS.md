@@ -88,3 +88,135 @@ Result: Next.js / shadcn / frontend scaffolding research halted; nothing scaffol
 > whatever you have for frontend work, save into docs/future_frontend_plan.md
 
 Result: created `docs/future_frontend_plan.md` with the version findings, the Turbopack/webpack timeline, the three scaffold paths, and an explicit list of what was verified versus assumed.
+
+---
+
+## 9. Changesets and package.json
+
+**2026-12-18 13:35 EST**
+
+> glad you are using semantic commits.
+>
+> Let's add changesets to the repo now. Start building a package.json, and call this version 0.0.1
+
+Result: `package.json` created at version 0.0.1; `@changesets/cli` added; `.changeset/config.json` configured.
+
+---
+
+## 10. Plan skills must be repo-referenced
+
+**2026-12-18 13:36 EST**
+
+> for those two plan skills, they need to be referenced in this repo.
+>
+> and yes, I am good with bun. that is my project builder manager of choice
+
+---
+
+## 11. Backend is TypeScript
+
+**2026-12-18 13:37 EST**
+
+> the backend is going to be typescript based, and we'll need a schema, framework, storage, REST endpoints, what's in scope.
+
+---
+
+## 12. Tooling: rumdl, oxfmt, oxlint, lefthook
+
+**2026-12-18 13:38 EST**
+
+> make the prompt log ignore rumdl formatting.
+>
+> add to the package.json rumdl, and oxfmt and oxlint for ts tooling, lefthook for that automation. and default config files, with the common line width of 120.
+
+Result: all four added as dev dependencies; `.rumdl.toml`, `.oxfmtrc.json`, `.oxlintrc.json`, `lefthook.yml` created; line width 120 set in both formatters.
+
+---
+
+## 13. Skills must be installed locally if not global
+
+**2026-12-18 13:40 EST**
+
+> if the skills are not global, they need to be installed locally.
+
+Result: plan skills installed project-locally into `.agents/skills/`, with relative symlinks in `.claude/skills/`.
+
+---
+
+## 14. Markdown tables readable in raw form
+
+**2026-12-18 13:41 EST**
+
+> and for md tables, ensure the are formatted well for reading the raw file
+
+Result: oxfmt confirmed to align tables prettier-style; `MD013` tables exempted from the line-length rule so alignment is not fought.
+
+---
+
+## 15. License exempt from rumdl
+
+**2026-12-18 13:42 EST**
+
+> LICENSE.md is also not checked via rumdl
+
+Result: `LICENSE`, `LICENSE.md`, and `LICENSE.txt` added to the rumdl exclude list.
+
+---
+
+## 16. Search for Supabase and Vercel skills
+
+**2026-12-18 13:45 EST**
+
+> search for supabase and vercel skills too. those will be needed for connecting to my databases and deployment pipelines
+
+Result: searched; installed `supabase/agent-skills@supabase`, `supabase/agent-skills@supabase-postgres-best-practices`, and `vercel-labs/agent-skills@deploy-to-vercel` project-locally.
+
+---
+
+## 17. Create lefthook.yml
+
+**2026-12-18 13:47 EST**
+
+> no please create the lefthook.yaml. I tried accepting them
+
+Result: `lefthook.yml` written and hooks installed. Note the file uses the `.yml` extension, which is lefthook's documented default; `.yaml` is also auto-detected.
+
+---
+
+## 18. Node 24 minimum
+
+**2026-12-18 13:48 EST**
+
+> and for package.json too.
+>
+> and make the minimum node version 24
+
+Result: `engines.node` set to `>=24`; `.nvmrc` added with `24`.
+
+---
+
+## 19. Ignore cache folders
+
+**2026-12-18 13:50 EST**
+
+> update .gitignore for the cache folders
+
+Result: corrected `.rumdl-cache/` to the real `.rumdl_cache/` (underscore), plus generic `.cache/` and `*.cache/`.
+
+---
+
+## 20. Fix over-length lines
+
+**2026-12-18 13:52 EST**
+
+> when the lines are longer than the rule, can you fix them?
+
+Result: already resolved — `proseWrap: "always"` in `.oxfmtrc.json` makes oxfmt rewrap prose to 120. Verified every line in `docs/future_frontend_plan.md` is within 120 characters.
+
+---
+
+## 21. Commit version 0.0.1
+
+**2026-12-18 13:54 EST**
+
+> you did not commit a v0.0.1 version of the repo

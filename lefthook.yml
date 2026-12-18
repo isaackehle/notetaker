@@ -1,0 +1,28 @@
+# lefthook configuration
+# https://github.com/evilmartians/lefthook
+#
+# Install the hooks with: bunx lefthook install
+# (also wired to the `prepare` script so `bun install` reinstalls them)
+
+pre-commit:
+  parallel: true
+  commands:
+    fmt:
+      description: oxfmt — format check (JS/TS/JSON/Markdown)
+      glob: "*.{ts,tsx,js,jsx,mjs,cjs,cts,mts,json,jsonc,md}"
+      run: bunx oxfmt --check {staged_files}
+    lint:
+      description: oxlint — TypeScript/JS lint
+      glob: "*.{ts,tsx,js,jsx,mjs,cjs,cts,mts}"
+      run: bunx oxlint {staged_files}
+    md:
+      description: rumdl — markdown lint
+      glob: "*.md"
+      run: bunx rumdl check {staged_files}
+
+commit-msg:
+  commands:
+    conventional:
+      description: enforce Conventional Commit format
+      run: >-
+        grep -qE '^(feat|fix|chore|refactor|perf|test|docs|build|ci|cd|revert|style)(\(.+\))?!?: .+' {1}
