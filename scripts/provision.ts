@@ -16,8 +16,9 @@ if (process.argv.length <= 2) {
   process.exit(1);
 }
 const slug = process.argv[2].trim().toLowerCase();
-if (slug.length === 0) {
-  console.error("usage: bun run provision -- <tenant-slug> [label]");
+// Slugs name tenants in URLs/logs and stay tidy: lowercase letters, digits, dashes.
+if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(slug)) {
+  console.error("tenant slug must be 1-63 chars of lowercase letters, digits, and dashes (a-z0-9-)");
   process.exit(1);
 }
 const label = process.argv.slice(3).join(" ").trim();
