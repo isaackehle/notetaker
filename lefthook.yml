@@ -10,7 +10,7 @@ pre-commit:
     fmt:
       description: oxfmt — format check (JS/TS/JSON/Markdown)
       glob: "*.{ts,tsx,js,jsx,mjs,cjs,cts,mts,json,jsonc,md}"
-      run: bunx oxfmt --check {staged_files}
+      run: bunx oxfmt --check --no-error-on-unmatched-pattern {staged_files}
     lint:
       description: oxlint — TypeScript/JS lint
       glob: "*.{ts,tsx,js,jsx,mjs,cjs,cts,mts}"
