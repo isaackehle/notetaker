@@ -58,6 +58,7 @@
     - `noteUpsertSchema` (PUT)
     - `noteUpdateSchema` (PATCH)
     - `noteListQuerySchema` (GET list filters/pagination)
+    - `noteChildrenQuerySchema` (children endpoint pagination: `limit`, `offset`)
     - `noteIdParamsSchema` (route params)
     - `noteUpdateSchema` covers add/change/remove parent via `parentId`:
       - a uuid sets it
@@ -66,7 +67,7 @@
   - TeamMember
     - `teamMemberSchema` (the stored/returned member shape)
 - Multitenancy: `tenantId` is never accepted from clients;
-  - it is resolved from auth context and injected server-side.
+  - it is resolved from the `x-api-key` credential (server-verified, see "Scope") and injected server-side.
   - `parentId` must reference an existing note in the same tenant (enforced at storage).
 
 ### Endpoints (draft, mapped to goals)
@@ -77,6 +78,8 @@
 - `DELETE /notes/:id` — delete
 - `POST /notes/:id/duplicate` — duplicate
 - `GET /notes/:id` — find via id
+- `GET /notes/:id/children` — direct children of a note (404 if the note does not exist); same rows as
+  `GET /notes?parentId=:id`, paginated (`limit`, `offset`)
 - `GET /notes` — find many via date/tags/search, paginated (`limit`, `offset`);
   - last note via sort + limit 1
 - `GET /notes?author=...` — find via author (query support TBD in schema)
@@ -85,9 +88,12 @@
 ### Scope
 
 - Backend-only REST service. No frontend in this repo (see `docs/future_frontend_plan.md`).
-- Auth resolves tenant identity; endpoints enforce single-tenant access.
-  - For this demo, Auth is a stretch goal;
-  - a team of reviewers can simply enter in their names for uniqueness.
+- Auth: tenant identity is a **server-verified credential**, not a self-declared header.
+  - A tenant's API key is issued out-of-band (`bun run provision -- <slug>`); only its sha-256 hash is stored
+    (`api_keys`, migration `0002_api_keys.sql`). Plaintext is never persisted.
+  - Requests carry the key as `x-api-key`; `src/lib/auth.ts` resolves `tenantId` from the matched hash and everything
+    else is rejected with 401. A request can never name or create its own tenant.
+  - `x-author` remains a plain header for the demo identity (who wrote a note), not for tenant resolution.
   - Names will be normalized: to lowercase, spaces removed, special characters removed.
 
 ### Storage (local PostgreSQL now; Supabase later)
@@ -97,9 +103,10 @@
 - Driver: Postgres.js (`postgres`), parameterized queries only, no ORM.
 - Connection comes from a single env var, `DATABASE_URL` — swapping to hosted Postgres later is a config change, not a
   code change.
-- Schema lives in `supabase/migrations/0001_init.sql` (SQL, applied out-of-band via `psql`, never from the request
-  path). The directory name is forward-looking: when Supabase hosting is picked up, `supabase db push` applies the same
-  files. See `docs/future_deployment_plan.md`.
+- Schema lives in `supabase/migrations/` (SQL, applied out-of-band — `scripts/ensure-db.ts` on first start, `psql` via
+  `bun run db:apply` manually, never from the request path). Migrations are idempotent and applied in filename order.
+  The directory name is forward-looking: when Supabase hosting is picked up, `supabase db push` applies the same files.
+  See `docs/future_deployment_plan.md`.
 - SSL is required when `DATABASE_URL` points at a hosted database, and off for local Postgres: the driver options follow
   the connection string's `sslmode` (`require`/`verify-full` → SSL on; absent/`disable` → SSL off).
 

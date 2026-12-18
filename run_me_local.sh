@@ -16,8 +16,9 @@
 #     no sslmode). Provide it in the environment or in .env.local — bun
 #     loads .env.local automatically.
 #   - First start is automatic: scripts/ensure-db.ts creates the database if
-#     it doesn't exist and applies supabase/migrations/0001_init.sql if the
-#     schema is missing. (Manual alternative: bun run db:apply.)
+#     it doesn't exist and applies every supabase/migrations/*.sql (idempotent).
+#     (Manual alternative: bun run db:apply.) Issue tenant keys with:
+#     bun run provision -- <tenant-slug>
 #   - SQLite / in-memory stores are a stretch goal, not the local contract.
 #   - If the port is already taken, a server is assumed to be running there:
 #     this script leaves it alone and points you at it.

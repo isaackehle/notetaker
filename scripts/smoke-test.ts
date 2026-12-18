@@ -20,6 +20,7 @@ if (process.env.DATABASE_URL === undefined || process.env.DATABASE_URL.length ==
 // pool's module-level throw.
 const { app } = await import("../src/server");
 const { sql } = await import("../src/lib/db");
+const { hashApiKey } = await import("../src/lib/auth");
 const { join } = await import("node:path");
 
 // --- bootstrap: the same first-start path run_me_local.sh uses -----------------
@@ -58,6 +59,28 @@ const author = "Smoke Tester"; // exercises x-author normalization
 const server = Bun.serve({ port: 0, fetch: app.fetch });
 const base = `http://127.0.0.1:${server.port}`;
 
+// Provision the throwaway tenants + API keys the same way `bun run provision`
+// does (tenants row + sha-256 hash in api_keys). Plaintext keys stay local to
+// this run; cleanup deletes the tenants and the keys cascade.
+const keyA = `nt_smoke_a_${stamp}`;
+const keyB = `nt_smoke_b_${stamp}`;
+const tenantIdA = await provisionTenant(tenantA, keyA);
+const tenantIdB = await provisionTenant(tenantB, keyB);
+
+async function provisionTenant(slug: string, key: string): Promise<string> {
+  const [tenant] = await sql<{ id: string }[]>`
+    insert into tenants (slug)
+    values (${slug})
+    on conflict (slug) do update set slug = excluded.slug
+    returning id
+  `;
+  await sql`
+    insert into api_keys (tenant_id, key_hash, label)
+    values (${tenant.id}, ${hashApiKey(key)}, 'smoke')
+  `;
+  return tenant.id;
+}
+
 interface ApiResult {
   status: number;
   json: unknown;
@@ -66,12 +89,12 @@ interface ApiResult {
 async function req(
   method: string,
   path: string,
-  options: { tenant?: string | null; body?: unknown; author?: string } = {},
+  options: { apiKey?: string | null; body?: unknown; author?: string } = {},
 ): Promise<ApiResult> {
-  const tenant = options.tenant === undefined ? tenantA : options.tenant;
+  const apiKey = options.apiKey === undefined ? keyA : options.apiKey;
   const headers = new Headers({ "content-type": "application/json" });
-  if (tenant !== null) {
-    headers.set("x-tenant", tenant);
+  if (apiKey !== null) {
+    headers.set("x-api-key", apiKey);
   }
   if (options.author !== undefined) {
     headers.set("x-author", options.author);
@@ -106,15 +129,18 @@ try {
   console.log(`smoke: ${base} — tenants ${tenantA} / ${tenantB}\n`);
 
   // Health + auth gate.
-  const health = await req("GET", "/health", { tenant: null });
+  const health = await req("GET", "/health", { apiKey: null });
   check(
     "health reports db up",
     health.status === 200 && field<boolean>(health.json, "ok") === true,
     `status ${health.status}`,
   );
 
-  const noTenant = await req("GET", "/notes", { tenant: null });
-  check("missing x-tenant rejected", noTenant.status === 401, `status ${noTenant.status}`);
+  const noKey = await req("GET", "/notes", { apiKey: null });
+  check("missing x-api-key rejected", noKey.status === 401, `status ${noKey.status}`);
+
+  const badKey = await req("GET", "/notes", { apiKey: "nt_not_a_real_key" });
+  check("unknown x-api-key rejected", badKey.status === 401, `status ${badKey.status}`);
 
   // Create: parent, then child under it.
   const parent = await req("POST", "/notes", {
@@ -148,7 +174,7 @@ try {
   check("self-parent rejected", selfParent.status === 422, `status ${selfParent.status}`);
 
   const crossTenantParent = await req("POST", "/notes", {
-    tenant: tenantB,
+    apiKey: keyB,
     body: { title: "B note", content: "b", parentId },
   });
   check("cross-tenant parent rejected", crossTenantParent.status === 422, `status ${crossTenantParent.status}`);
@@ -169,6 +195,57 @@ try {
     "author filter (normalized)",
     byAuthor.status === 200 && rows(byAuthor).length === 3,
     `got ${rows(byAuthor).length}`,
+  );
+
+  // Hierarchy as its own goal: list children (filter + dedicated endpoint),
+  // then change and remove the child's parent. Add/remove child is the same
+  // PATCH semantics seen from the child's side; add-child is covered by
+  // "create child note" above. The duplicate kept the parent's own (null)
+  // parent, so it is a sibling — the parent has exactly one direct child here.
+  const childrenByFilter = await req("GET", `/notes?parentId=${String(parentId)}`);
+  check(
+    "list children via parentId filter",
+    childrenByFilter.status === 200 && rows(childrenByFilter).length === 1,
+    `got ${rows(childrenByFilter).length}`,
+  );
+
+  const childrenEndpoint = await req("GET", `/notes/${String(parentId)}/children`);
+  check(
+    "children endpoint lists direct children",
+    childrenEndpoint.status === 200 && rows(childrenEndpoint).length === 1,
+    `got ${rows(childrenEndpoint).length}`,
+  );
+
+  const childrenOfMissing = await req("GET", "/notes/00000000-0000-4000-8000-000000000000/children");
+  check("children of missing note 404s", childrenOfMissing.status === 404, `status ${childrenOfMissing.status}`);
+
+  const secondParent = await req("POST", "/notes", { body: { title: "Second parent", content: "reparent target" } });
+  const secondParentId = field<string>(secondParent.json, "id");
+  check("create reparent target", secondParent.status === 201 && typeof secondParentId === "string");
+
+  const moved = await req("PATCH", `/notes/${String(childId)}`, { body: { parentId: secondParentId } });
+  check(
+    "change parent via patch",
+    moved.status === 200 && field<string | null>(moved.json, "parentId") === secondParentId,
+    `status ${moved.status}`,
+  );
+
+  const afterMove = await req("GET", `/notes/${String(parentId)}/children`);
+  const movedInto = await req("GET", `/notes/${String(secondParentId)}/children`);
+  check(
+    "children reflect the move",
+    afterMove.status === 200 &&
+      rows(afterMove).length === 0 &&
+      movedInto.status === 200 &&
+      rows(movedInto).length === 1,
+    `old ${rows(afterMove).length}, new ${rows(movedInto).length}`,
+  );
+
+  const detached = await req("PATCH", `/notes/${String(childId)}`, { body: { parentId: null } });
+  check(
+    "remove parent via null (removes child link)",
+    detached.status === 200 && field<string | null>(detached.json, "parentId") === null,
+    `status ${detached.status}`,
   );
 
   // Members view (derived from note authors).
@@ -198,13 +275,69 @@ try {
     upsertCreate.status === 200 && typeof field<string>(upsertCreate.json, "id") === "string",
   );
 
-  // Tenant isolation: B cannot see or fetch A's notes.
-  const otherList = await req("GET", "/notes", { tenant: tenantB });
-  const otherGet = await req("GET", `/notes/${String(parentId)}`, { tenant: tenantB });
+  // Tenant isolation: B's key resolves to B's tenant and cannot see A's notes.
+  const otherList = await req("GET", "/notes", { apiKey: keyB });
+  const otherGet = await req("GET", `/notes/${String(parentId)}`, { apiKey: keyB });
+  const otherChildren = await req("GET", `/notes/${String(parentId)}/children`, { apiKey: keyB });
   check(
     "tenant isolation",
-    otherList.status === 200 && rows(otherList).length === 0 && otherGet.status === 404,
-    `list ${rows(otherList).length}, get ${otherGet.status}`,
+    otherList.status === 200 && rows(otherList).length === 0 && otherGet.status === 404 && otherChildren.status === 404,
+    `list ${rows(otherList).length}, get ${otherGet.status}, children ${otherChildren.status}`,
+  );
+
+  // List-query goals still open: find many via date (from/to), the tag filter, and
+  // find last (limit=1 on the created_at desc ordering). The probe note is created
+  // last, so it doubles as the "last" note. Date bounds are ±1 day out, so the
+  // checks never depend on sub-millisecond clock or timestamp precision.
+  const dayMs = 24 * 60 * 60 * 1000;
+  const dayAgo = new Date(Date.now() - dayMs).toISOString();
+  const dayLater = new Date(Date.now() + dayMs).toISOString();
+  const probe = await req("POST", "/notes", {
+    body: { title: "List-query probe", content: "date/tag/last probe", tags: ["smoketag"] },
+  });
+  const probeId = field<string>(probe.json, "id");
+  check("create list-query probe", probe.status === 201 && typeof probeId === "string");
+
+  const inWindow = await req("GET", `/notes?from=${encodeURIComponent(dayAgo)}&to=${encodeURIComponent(dayLater)}`);
+  check(
+    "date filter: note inside from/to window is found",
+    inWindow.status === 200 && rows(inWindow).some((n) => field<string>(n, "id") === probeId),
+    `status ${inWindow.status}`,
+  );
+
+  const beyondFrom = await req("GET", `/notes?from=${encodeURIComponent(dayLater)}`);
+  check(
+    "date filter: from after createdAt excludes the note",
+    beyondFrom.status === 200 && !rows(beyondFrom).some((n) => field<string>(n, "id") === probeId),
+    `status ${beyondFrom.status}`,
+  );
+
+  const beforeTo = await req("GET", `/notes?to=${encodeURIComponent(dayAgo)}`);
+  check(
+    "date filter: to before createdAt excludes the note",
+    beforeTo.status === 200 && !rows(beforeTo).some((n) => field<string>(n, "id") === probeId),
+    `status ${beforeTo.status}`,
+  );
+
+  const byTag = await req("GET", "/notes?tag=smoketag");
+  check(
+    "tag filter: matches the tagged note",
+    byTag.status === 200 && rows(byTag).some((n) => field<string>(n, "id") === probeId),
+    `status ${byTag.status}`,
+  );
+
+  const byOtherTag = await req("GET", "/notes?tag=nomatch");
+  check(
+    "tag filter: non-matching tag excludes the note",
+    byOtherTag.status === 200 && !rows(byOtherTag).some((n) => field<string>(n, "id") === probeId),
+    `status ${byOtherTag.status}`,
+  );
+
+  const lastNote = await req("GET", "/notes?limit=1");
+  check(
+    "find last: limit=1 on created_at desc returns the newest note",
+    lastNote.status === 200 && rows(lastNote).length === 1 && field<string>(rows(lastNote)[0], "id") === probeId,
+    `got ${JSON.stringify(rows(lastNote))}`,
   );
 
   // Delete: children detach, the note goes away, deleting again 404s.
@@ -225,17 +358,12 @@ try {
   await server.stop();
 
   // --- auto-cleanup: remove every tenant and note this run created ---------------
-  const tenantRows = await sql<{ id: string }[]>`
-    select id from tenants where slug = any(${[tenantA, tenantB]})
-  `;
-  const tenantIds = tenantRows.map((row) => row.id);
-  if (tenantIds.length > 0) {
-    // Detach first so the self-referencing parent_id FK never dangles, then
-    // notes before tenants (FK order).
-    await sql`update notes set parent_id = null where tenant_id = any(${tenantIds})`;
-    await sql`delete from notes where tenant_id = any(${tenantIds})`;
-    await sql`delete from tenants where id = any(${tenantIds})`;
-  }
+  const tenantIds = [tenantIdA, tenantIdB];
+  // Detach first so the self-referencing parent_id FK never dangles, then
+  // notes before tenants (FK order). api_keys rows cascade with the tenants.
+  await sql`update notes set parent_id = null where tenant_id = any(${tenantIds})`;
+  await sql`delete from notes where tenant_id = any(${tenantIds})`;
+  await sql`delete from tenants where id = any(${tenantIds})`;
   const leftover = await sql<{ count: number }[]>`
     select count(*)::int as count from tenants where slug like ${"smoke-%"}
   `;

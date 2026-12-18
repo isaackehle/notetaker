@@ -23,20 +23,24 @@ passed, 1 = at least one failure.
 ## What it covers
 
 1. health + DB connectivity
-2. auth gate — missing `x-tenant` header is rejected (401)
+2. auth gate — missing and unknown `x-api-key` are rejected (401); tenants and keys are provisioned via SQL the same way `bun run provision` does
 3. note create (parent + child), get by id, patch
 4. parent rules — self-parent and cross-tenant parent are rejected (422)
-5. duplicate, list, search filter, author filter (name normalization), members view
-6. upsert — update by id, create without id
-7. tenant isolation — another tenant sees no notes and gets 404 on another's id
-8. delete — children detach, the note is gone, deleting again 404s
-9. auto-cleanup verification — no `smoke-%` tenants remain
+5. duplicate, list, search filter, author filter (name normalization), tag filter, date-window filter (`from`/`to`),
+   find last (`limit=1` on `created_at desc`), members view
+6. hierarchy — children via `parentId` filter and `GET /notes/:id/children`, change parent, remove parent via
+   `parentId: null`
+7. upsert — update by id, create without id
+8. tenant isolation — another tenant sees no notes and gets 404 on another's id and another's children
+9. delete — children detach, the note is gone, deleting again 404s
+10. auto-cleanup verification — no `smoke-%` tenants remain
 
 ## Cleanup guarantee
 
-Each run creates throwaway tenants `smoke-a-<timestamp>` / `smoke-b-<timestamp>`
-and deletes their notes and tenants in a `finally` block, so cleanup happens even
-when checks fail or the run crashes mid-way. Real tenants are never touched.
+Each run provisions throwaway tenants `smoke-a-<timestamp>` / `smoke-b-<timestamp>`
+with their own API keys, then deletes their notes and tenants in a `finally`
+block (api_keys cascade with the tenants), so cleanup happens even when checks
+fail or the run crashes mid-way. Real tenants are never touched.
 
 ## When to run it
 

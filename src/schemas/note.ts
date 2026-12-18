@@ -67,7 +67,13 @@ export const noteListQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-/** Route params for /notes/:id (used by GET, PATCH, DELETE, duplicate). */
+/** GET /notes/:id/children — pagination only; same defaults/limits as the list query. */
+export const noteChildrenQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+/** Route params for /notes/:id (used by GET, PATCH, DELETE, duplicate, children). */
 export const noteIdParamsSchema = z.object({
   id: uuidSchema,
 });
@@ -110,3 +116,5 @@ export type NoteUpdate = z.input<typeof noteUpdateSchema>;
 export type Note = z.infer<typeof noteSchema>;
 /** Parsed + coerced list query. */
 export type NoteListQuery = z.input<typeof noteListQuerySchema>;
+/** Parsed + coerced children query. */
+export type NoteChildrenQuery = z.input<typeof noteChildrenQuerySchema>;
