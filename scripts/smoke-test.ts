@@ -259,6 +259,61 @@ try {
     `list ${rows(otherList).length}, get ${otherGet.status}, children ${otherChildren.status}`,
   );
 
+  // List-query goals still open: find many via date (from/to), the tag filter, and
+  // find last (limit=1 on the created_at desc ordering). The probe note is created
+  // last, so it doubles as the "last" note. Date bounds are ±1 day out, so the
+  // checks never depend on sub-millisecond clock or timestamp precision.
+  const dayMs = 24 * 60 * 60 * 1000;
+  const dayAgo = new Date(Date.now() - dayMs).toISOString();
+  const dayLater = new Date(Date.now() + dayMs).toISOString();
+  const probe = await req("POST", "/notes", {
+    body: { title: "List-query probe", content: "date/tag/last probe", tags: ["smoketag"] },
+  });
+  const probeId = field<string>(probe.json, "id");
+  check("create list-query probe", probe.status === 201 && typeof probeId === "string");
+
+  const inWindow = await req("GET", `/notes?from=${encodeURIComponent(dayAgo)}&to=${encodeURIComponent(dayLater)}`);
+  check(
+    "date filter: note inside from/to window is found",
+    inWindow.status === 200 && rows(inWindow).some((n) => field<string>(n, "id") === probeId),
+    `status ${inWindow.status}`,
+  );
+
+  const beyondFrom = await req("GET", `/notes?from=${encodeURIComponent(dayLater)}`);
+  check(
+    "date filter: from after createdAt excludes the note",
+    beyondFrom.status === 200 && !rows(beyondFrom).some((n) => field<string>(n, "id") === probeId),
+    `status ${beyondFrom.status}`,
+  );
+
+  const beforeTo = await req("GET", `/notes?to=${encodeURIComponent(dayAgo)}`);
+  check(
+    "date filter: to before createdAt excludes the note",
+    beforeTo.status === 200 && !rows(beforeTo).some((n) => field<string>(n, "id") === probeId),
+    `status ${beforeTo.status}`,
+  );
+
+  const byTag = await req("GET", "/notes?tag=smoketag");
+  check(
+    "tag filter: matches the tagged note",
+    byTag.status === 200 && rows(byTag).some((n) => field<string>(n, "id") === probeId),
+    `status ${byTag.status}`,
+  );
+
+  const byOtherTag = await req("GET", "/notes?tag=nomatch");
+  check(
+    "tag filter: non-matching tag excludes the note",
+    byOtherTag.status === 200 && !rows(byOtherTag).some((n) => field<string>(n, "id") === probeId),
+    `status ${byOtherTag.status}`,
+  );
+
+  const lastNote = await req("GET", "/notes?limit=1");
+  check(
+    "find last: limit=1 on created_at desc returns the newest note",
+    lastNote.status === 200 && rows(lastNote).length === 1 && field<string>(rows(lastNote)[0], "id") === probeId,
+    `got ${JSON.stringify(rows(lastNote))}`,
+  );
+
   // Delete: children detach, the note goes away, deleting again 404s.
   const delParent = await req("DELETE", `/notes/${String(parentId)}`);
   const childAfter = await req("GET", `/notes/${String(childId)}`);

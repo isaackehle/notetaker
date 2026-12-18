@@ -26,7 +26,8 @@ passed, 1 = at least one failure.
 2. auth gate — missing `x-tenant` header is rejected (401)
 3. note create (parent + child), get by id, patch
 4. parent rules — self-parent and cross-tenant parent are rejected (422)
-5. duplicate, list, search filter, author filter (name normalization), members view
+5. duplicate, list, search filter, author filter (name normalization), tag filter, date-window filter (`from`/`to`),
+   find last (`limit=1` on `created_at desc`), members view
 6. hierarchy — children via `parentId` filter and `GET /notes/:id/children`, change parent, remove parent via
    `parentId: null`
 7. upsert — update by id, create without id
