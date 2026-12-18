@@ -4,8 +4,33 @@
   "categories": {
     "correctness": "error"
   },
-  "rules": {},
+  "rules": {
+    // Correctness-adjacent rules that the default "correctness" category does not cover.
+    "typescript/no-floating-promises": "error",
+    "typescript/no-unnecessary-condition": "warn",
+    "oxc/missing-throw": "error",
+    "oxc/no-async-endpoint-handlers": "error",
+
+    // Stricter-than-default type-safety rules.
+    "typescript/no-explicit-any": "error",
+    "typescript/strict-boolean-expressions": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/consistent-type-imports": ["error", { "fixStyle": "inline-type-imports" }],
+
+    // Naming conventions for backend files.
+    "unicorn/filename-case": ["error", { "case": "kebabCase" }],
+
+    // Prefer native APIs (Node builtins via node: protocol).
+    "unicorn/prefer-string-raw": "error",
+    "unicorn/prefer-node-protocol": "error",
+
+    // Shadowing is a footgun; forbid it outright.
+    "no-shadow": "error"
+  },
   "env": {
     "builtin": true
+  },
+  "options": {
+    "typeAware": true
   }
 }

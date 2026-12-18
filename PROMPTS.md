@@ -465,3 +465,19 @@ Result: `.vscode/extensions.json` now recommends the extensions matching this re
 `supabase.vscode-supabase-extension` (database).
 
 ---
+
+## 34. Stricter oxlint rules for the backend
+
+**Tool:** Pi.dev
+
+> typescript, unicorn, oxc.
+
+Result: `.oxlintrc.json` now layers explicit rules on top of `correctness: error` — typescript
+(`no-floating-promises`, `no-unnecessary-condition` (warn), `no-explicit-any`,
+`strict-boolean-expressions`, `no-non-null-assertion`, `consistent-type-imports`), unicorn
+(`filename-case` kebabCase, `prefer-string-raw`, `prefer-node-protocol`), oxc (`missing-throw`,
+`no-async-endpoint-handlers`), plus `no-shadow`. Type-aware rules needed `oxlint-tsgolint` (dev dep)
+and a minimal `tsconfig.json` (strict, noEmit); `options.typeAware: true` enables them in config.
+Verified with probe files: `no-explicit-any`, `filename-case`, `no-shadow`, `strict-boolean-expressions`,
+and `no-floating-promises` all fire; repo lint is clean except one `no-unnecessary-condition` warning on
+the `noteUpdateSchema` refine (zod type-inference false positive — `Object.values` hides absent keys).
