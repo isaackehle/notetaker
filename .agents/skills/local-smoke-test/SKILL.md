@@ -27,10 +27,12 @@ passed, 1 = at least one failure.
 3. note create (parent + child), get by id, patch
 4. parent rules — self-parent and cross-tenant parent are rejected (422)
 5. duplicate, list, search filter, author filter (name normalization), members view
-6. upsert — update by id, create without id
-7. tenant isolation — another tenant sees no notes and gets 404 on another's id
-8. delete — children detach, the note is gone, deleting again 404s
-9. auto-cleanup verification — no `smoke-%` tenants remain
+6. hierarchy — children via `parentId` filter and `GET /notes/:id/children`, change parent, remove parent via
+   `parentId: null`
+7. upsert — update by id, create without id
+8. tenant isolation — another tenant sees no notes and gets 404 on another's id and another's children
+9. delete — children detach, the note is gone, deleting again 404s
+10. auto-cleanup verification — no `smoke-%` tenants remain
 
 ## Cleanup guarantee
 

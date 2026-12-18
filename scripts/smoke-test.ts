@@ -171,6 +171,57 @@ try {
     `got ${rows(byAuthor).length}`,
   );
 
+  // Hierarchy as its own goal: list children (filter + dedicated endpoint),
+  // then change and remove the child's parent. Add/remove child is the same
+  // PATCH semantics seen from the child's side; add-child is covered by
+  // "create child note" above. The duplicate kept the parent's own (null)
+  // parent, so it is a sibling — the parent has exactly one direct child here.
+  const childrenByFilter = await req("GET", `/notes?parentId=${String(parentId)}`);
+  check(
+    "list children via parentId filter",
+    childrenByFilter.status === 200 && rows(childrenByFilter).length === 1,
+    `got ${rows(childrenByFilter).length}`,
+  );
+
+  const childrenEndpoint = await req("GET", `/notes/${String(parentId)}/children`);
+  check(
+    "children endpoint lists direct children",
+    childrenEndpoint.status === 200 && rows(childrenEndpoint).length === 1,
+    `got ${rows(childrenEndpoint).length}`,
+  );
+
+  const childrenOfMissing = await req("GET", "/notes/00000000-0000-4000-8000-000000000000/children");
+  check("children of missing note 404s", childrenOfMissing.status === 404, `status ${childrenOfMissing.status}`);
+
+  const secondParent = await req("POST", "/notes", { body: { title: "Second parent", content: "reparent target" } });
+  const secondParentId = field<string>(secondParent.json, "id");
+  check("create reparent target", secondParent.status === 201 && typeof secondParentId === "string");
+
+  const moved = await req("PATCH", `/notes/${String(childId)}`, { body: { parentId: secondParentId } });
+  check(
+    "change parent via patch",
+    moved.status === 200 && field<string | null>(moved.json, "parentId") === secondParentId,
+    `status ${moved.status}`,
+  );
+
+  const afterMove = await req("GET", `/notes/${String(parentId)}/children`);
+  const movedInto = await req("GET", `/notes/${String(secondParentId)}/children`);
+  check(
+    "children reflect the move",
+    afterMove.status === 200 &&
+      rows(afterMove).length === 0 &&
+      movedInto.status === 200 &&
+      rows(movedInto).length === 1,
+    `old ${rows(afterMove).length}, new ${rows(movedInto).length}`,
+  );
+
+  const detached = await req("PATCH", `/notes/${String(childId)}`, { body: { parentId: null } });
+  check(
+    "remove parent via null (removes child link)",
+    detached.status === 200 && field<string | null>(detached.json, "parentId") === null,
+    `status ${detached.status}`,
+  );
+
   // Members view (derived from note authors).
   const members = await req("GET", "/members");
   const memberNames = rows(members).map((member) => field<string>(member, "name"));
@@ -201,10 +252,11 @@ try {
   // Tenant isolation: B cannot see or fetch A's notes.
   const otherList = await req("GET", "/notes", { tenant: tenantB });
   const otherGet = await req("GET", `/notes/${String(parentId)}`, { tenant: tenantB });
+  const otherChildren = await req("GET", `/notes/${String(parentId)}/children`, { tenant: tenantB });
   check(
     "tenant isolation",
-    otherList.status === 200 && rows(otherList).length === 0 && otherGet.status === 404,
-    `list ${rows(otherList).length}, get ${otherGet.status}`,
+    otherList.status === 200 && rows(otherList).length === 0 && otherGet.status === 404 && otherChildren.status === 404,
+    `list ${rows(otherList).length}, get ${otherGet.status}, children ${otherChildren.status}`,
   );
 
   // Delete: children detach, the note goes away, deleting again 404s.

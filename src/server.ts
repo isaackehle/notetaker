@@ -1,17 +1,18 @@
-import { Hono, type Context, type Next } from "hono";
 import { zValidator } from "@hono/zod-validator";
+import { type Context, Hono, type Next } from "hono";
+import { z } from "zod";
+import { type AuthContext, normalizeName, resolveContext } from "./lib/auth";
+import * as store from "./lib/store";
 import {
+  noteChildrenQuerySchema,
   noteCreateSchema,
-  noteUpsertSchema,
-  noteUpdateSchema,
-  noteListQuerySchema,
   noteIdParamsSchema,
+  noteListQuerySchema,
   noteSchema,
+  noteUpdateSchema,
+  noteUpsertSchema,
   type TeamMember,
 } from "./schemas/note";
-import { z } from "zod";
-import { resolveContext, normalizeName, type AuthContext } from "./lib/auth";
-import * as store from "./lib/store";
 
 type Variables = {
   ctx: AuthContext;
@@ -42,7 +43,7 @@ app.use("/members", resolveCtx);
 app.use("/notes/*", validateNoteResponse);
 app.use("/notes", validateNoteResponse);
 
-async function resolveCtx(c: Context<AppEnv>, next: Next): Promise<Response | void> {
+async function resolveCtx(c: Context<AppEnv>, next: Next): Promise<Response | undefined> {
   const ctx = await resolveContext(c.req.raw.headers);
   if (ctx === null) {
     return c.json({ error: "Missing or unknown x-tenant header" }, 401);
@@ -139,6 +140,23 @@ app.get("/notes/:id", idParams, async (c) => {
   const note = await store.getNoteById(ctx.tenantId, id);
   if (!note) return c.json({ error: "Note not found" }, 404);
   return c.json(note);
+});
+
+// Dedicated child listing: the same rows as GET /notes?parentId=:id, but 404s
+// when the note itself does not exist (instead of returning an empty list).
+app.get("/notes/:id/children", idParams, zValidator("query", noteChildrenQuerySchema), async (c) => {
+  const ctx = c.get("ctx");
+  const { id } = c.req.valid("param");
+  const parent = await store.getNoteById(ctx.tenantId, id);
+  if (parent === null) return c.json({ error: "Note not found" }, 404);
+  const query = c.req.valid("query");
+  const children = await store.listNotes({
+    tenantId: ctx.tenantId,
+    parentId: id,
+    limit: query.limit,
+    offset: query.offset,
+  });
+  return c.json(children);
 });
 
 app.get("/notes", zValidator("query", noteListQuerySchema), async (c) => {

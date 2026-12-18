@@ -25,6 +25,7 @@ already taken, `run_me_local` leaves the running server alone and points you at 
 ### Smoke test
 
 `bun run smoke` verifies the local stack end to end: it boots the real app against the real database on a random port,
-checks health, auth, note CRUD, parent rules, duplicates, filters, tenant isolation, and delete semantics, then deletes
-every tenant and note it created — no test data is left behind. Run it after any change to the schema, `src/lib/`, or
-`src/server.ts`. The `local-smoke-test` skill in `.agents/skills/` documents it for agents.
+checks health, auth, note CRUD, parent rules, hierarchy (children listing, change/remove parent), duplicates, filters,
+tenant isolation, and delete semantics, then deletes every tenant and note it created — no test data is left behind. Run
+it after any change to the schema, `src/lib/`, or `src/server.ts`. The `local-smoke-test` skill in `.agents/skills/`
+documents it for agents.

@@ -58,6 +58,7 @@
     - `noteUpsertSchema` (PUT)
     - `noteUpdateSchema` (PATCH)
     - `noteListQuerySchema` (GET list filters/pagination)
+    - `noteChildrenQuerySchema` (children endpoint pagination: `limit`, `offset`)
     - `noteIdParamsSchema` (route params)
     - `noteUpdateSchema` covers add/change/remove parent via `parentId`:
       - a uuid sets it
@@ -77,6 +78,8 @@
 - `DELETE /notes/:id` — delete
 - `POST /notes/:id/duplicate` — duplicate
 - `GET /notes/:id` — find via id
+- `GET /notes/:id/children` — direct children of a note (404 if the note does not exist); same rows as
+  `GET /notes?parentId=:id`, paginated (`limit`, `offset`)
 - `GET /notes` — find many via date/tags/search, paginated (`limit`, `offset`);
   - last note via sort + limit 1
 - `GET /notes?author=...` — find via author (query support TBD in schema)
