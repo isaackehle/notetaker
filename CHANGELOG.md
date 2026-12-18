@@ -1,5 +1,14 @@
 # notetaker
 
+## 0.1.0
+
+### Minor Changes
+
+- Tenant identity is now a server-verified API key (`x-api-key`) resolved to a `tenantId`, replacing the
+  self-declared `x-tenant` header. Keys are issued out-of-band with `bun run provision` and stored only as
+  sha-256 hashes; tenant slugs are validated to `[a-z0-9-]`. RLS is parked as future hardening in
+  `docs/future_deployment_plan.md`.
+
 ## 0.0.3
 
 ### Patch Changes
