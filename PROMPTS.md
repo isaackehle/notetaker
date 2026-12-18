@@ -78,3 +78,13 @@ Result: added `LICENSE` with the canonical Apache License 2.0 text.
 > So, pause NextJs.
 
 Result: Next.js / shadcn / frontend scaffolding research halted; nothing scaffolded. Repo holds only this log and the license.
+
+---
+
+## 8. Preserve the frontend research
+
+**2026-12-18 13:21 EST**
+
+> whatever you have for frontend work, save into docs/future_frontend_plan.md
+
+Result: created `docs/future_frontend_plan.md` with the version findings, the Turbopack/webpack timeline, the three scaffold paths, and an explicit list of what was verified versus assumed.
