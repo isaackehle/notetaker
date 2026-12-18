@@ -1,0 +1,6 @@
+{
+  // Extensions for this repo. Oxc drives the locally installed oxfmt/oxlint
+  // (format + lint on save, see settings.json); rumdl lints markdown;
+  // Supabase connects to the project's database.
+  "recommendations": ["oxc.oxc-vscode", "rvben.rumdl", "supabase.vscode-supabase-extension", "mhutchie.git-graph"]
+}

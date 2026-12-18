@@ -1,0 +1,55 @@
+{
+  // Format on save with oxfmt via the Oxc extension (oxc.oxc-vscode).
+  // "file" mode tells oxfmt to format the whole file, not just the edited lines.
+  "editor.formatOnSave": true,
+  "editor.formatOnSaveMode": "file",
+  "[typescript]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode"
+  },
+  "[javascript]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode"
+  },
+  "[json]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode"
+  },
+  "[jsonc]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode"
+  },
+  "[markdown]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode"
+  },
+  // Apply oxlint auto-fixes after formatting, on save.
+  "editor.codeActionsOnSave": {
+    "source.fixAll.oxc": "always"
+  },
+  "workbench.colorCustomizations": {
+    "activityBar.activeBackground": "#6925ea",
+    "activityBar.activeBorder": "#e7e7e7",
+    "activityBar.background": "#6925ea",
+    "activityBar.foreground": "#e7e7e7",
+    "activityBar.inactiveForeground": "#e7e7e799",
+    "activityBarBadge.background": "#e95f16",
+    "activityBarBadge.foreground": "#e7e7e7",
+    "activityBarTop.activeBackground": "#6925ea",
+    "activityBarTop.activeBorder": "#e7e7e7",
+    "activityBarTop.background": "#6925ea",
+    "activityBarTop.foreground": "#e7e7e7",
+    "activityBarTop.inactiveForeground": "#e7e7e799",
+    "commandCenter.border": "#e7e7e799",
+    "commandCenter.foreground": "#e7e7e7",
+    "sash.hoverBorder": "#6925ea",
+    "statusBar.background": "#5213c9",
+    "statusBar.debuggingBackground": "#5213c9",
+    "statusBar.debuggingForeground": "#e7e7e7",
+    "statusBar.foreground": "#e7e7e7",
+    "statusBar.inactiveBackground": "#5213c9",
+    "statusBarItem.hoverBackground": "#6925ea",
+    "statusBarItem.remoteBackground": "#1d0c03",
+    "statusBarItem.remoteForeground": "#e7e7e7",
+    "titleBar.activeBackground": "#5213c9",
+    "titleBar.activeForeground": "#e7e7e7",
+    "titleBar.inactiveBackground": "#5213c999",
+    "titleBar.inactiveForeground": "#e7e7e799"
+  },
+  "peacock.color": "#5213c9"
+}
