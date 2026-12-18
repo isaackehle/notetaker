@@ -13,6 +13,10 @@ export interface AuthContext {
   tenantSlug: string;
 }
 
+/**
+ * Normalize names: lowercase, remove spaces and special characters.
+ * Used for both user names and team names.
+ */
 export function normalizeName(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -38,4 +42,52 @@ export async function resolveContext(headers: Headers): Promise<AuthContext | nu
   `;
   if (rows.length === 0) return null;
   return { tenantId: rows[0].id, tenantSlug: rows[0].slug };
+}
+
+/**
+ * Register a new user with a team.
+ * If the team doesn't exist, it's created.
+ * If the user already exists in the team, the existing record is returned.
+ */
+export async function registerUser(
+  teamName: string,
+  userName: string,
+): Promise<{ id: string; teamId: string; name: string; teamName: string; createdAt: string } | null> {
+  const normalizedTeam = normalizeName(teamName);
+  const normalizedUser = normalizeName(userName);
+
+  // Create the team if it doesn't exist; return it either way.
+  const team = await sql<{ id: string; name: string }[]>`
+    insert into teams (name)
+    values (${normalizedTeam})
+    on conflict (name) do update set name = excluded.name
+    returning id, name
+  `;
+  if (team.length === 0) return null;
+  const { id: teamId, name: teamDisplayName } = team[0];
+
+  // Insert the member if new, else return the existing row (dedup).
+  const members = await sql<
+    {
+      id: string;
+      team_id: string;
+      name: string;
+      created_at: Date;
+    }[]
+  >`
+    insert into team_members (team_id, name)
+    values (${teamId}, ${normalizedUser})
+    on conflict (team_id, name) do update set name = excluded.name
+    returning id, team_id, name, created_at
+  `;
+  if (members.length === 0) return null;
+  const member = members[0];
+
+  return {
+    id: member.id,
+    teamId: member.team_id,
+    name: member.name,
+    teamName: teamDisplayName,
+    createdAt: new Date(member.created_at).toISOString(),
+  };
 }

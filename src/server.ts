@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { type Context, Hono, type Next } from "hono";
 import { z } from "zod";
-import { type AuthContext, normalizeName, resolveContext } from "./lib/auth";
+import { type AuthContext, normalizeName, registerUser, resolveContext } from "./lib/auth";
 import * as store from "./lib/store";
 import {
   noteChildrenQuerySchema,
@@ -13,6 +13,7 @@ import {
   noteUpsertSchema,
   type TeamMember,
 } from "./schemas/note";
+import { registerSchema } from "./schemas/auth";
 
 type Variables = {
   ctx: AuthContext;
@@ -59,6 +60,17 @@ function getAuthor(headers: Headers): string {
 }
 
 const idParams = zValidator("param", noteIdParamsSchema);
+
+// --- Auth -------------------------------------------------------------------
+
+app.post("/register", zValidator("json", registerSchema), async (c) => {
+  const body = c.req.valid("json");
+  const result = await registerUser(body.teamName, body.userName);
+  if (!result) {
+    return c.json({ error: "Registration failed" }, 500);
+  }
+  return c.json(result, 201);
+});
 
 // --- Notes -------------------------------------------------------------------
 
