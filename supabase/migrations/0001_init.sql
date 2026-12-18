@@ -50,11 +50,5 @@ create index if not exists notes_tenant_author_idx on notes (tenant_id, author);
 create index if not exists notes_tenant_parent_idx on notes (tenant_id, parent_id);
 create index if not exists notes_tags_idx on notes using gin (tags);
 
--- Team members: every distinct author seen in a tenant (demo model).
--- Materialized as a view so names stay unique per tenant by construction.
-create or replace view team_members as
-  select
-    author as name,
-    tenant_id
-  from notes
-  group by author, tenant_id;
+-- Note: the original team_members view (distinct note authors) is superseded
+-- by the team_members table in 0003_auth.sql; that migration drops it.

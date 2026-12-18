@@ -248,15 +248,6 @@ try {
     `status ${detached.status}`,
   );
 
-  // Members view (derived from note authors).
-  const members = await req("GET", "/members");
-  const memberNames = rows(members).map((member) => field<string>(member, "name"));
-  check(
-    "members list",
-    members.status === 200 && memberNames.includes("smoketester"),
-    `got ${JSON.stringify(memberNames)}`,
-  );
-
   // Upsert: update by id, create without id.
   const upsertUpdate = await req("PUT", "/notes", {
     body: { id: parentId, title: "Smoke parent v3", content: "upserted" },
@@ -351,6 +342,72 @@ try {
 
   const delMissing = await req("DELETE", `/notes/${String(parentId)}`);
   check("delete missing note 404s", delMissing.status === 404, `status ${delMissing.status}`);
+
+  // --- auth: register endpoint tests ------------------------------------------
+
+  // Test successful registration
+  const reg1 = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: "Test Team", userName: "Test User" },
+  });
+  check(
+    "register new user",
+    reg1.status === 201 && field<string>(reg1.json, "id") != null && field<string>(reg1.json, "teamId") != null,
+    `status ${reg1.status}`,
+  );
+
+  // Test deduplication - same user in same team should return existing record
+  const reg2 = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: "Test Team", userName: "Test User" },
+  });
+  check(
+    "register deduplicates same user/team",
+    reg2.status === 201 && field<string>(reg2.json, "id") === field<string>(reg1.json, "id"),
+    `status ${reg2.status}, id match: ${field<string>(reg2.json, "id") === field<string>(reg1.json, "id")}`,
+  );
+
+  // Test team creation with new team
+  const reg3 = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: "New Team", userName: "Another User" },
+  });
+  check(
+    "register with new team",
+    reg3.status === 201 && field<string>(reg3.json, "teamId") !== field<string>(reg1.json, "teamId"),
+    `status ${reg3.status}`,
+  );
+
+  // Test normalization: spaced/punctuated names collapse to the same record
+  const regNorm = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: "Test  Team!", userName: "Test-User" },
+  });
+  check(
+    "register normalizes team and user names",
+    regNorm.status === 201 &&
+      field<string>(regNorm.json, "name") === "testuser" &&
+      field<string>(regNorm.json, "id") === field<string>(reg1.json, "id"),
+    `status ${regNorm.status}, name ${String(field<string>(regNorm.json, "name"))}`,
+  );
+
+  // Test team association: a registered member shows up in GET /members
+  const memberList = await req("GET", "/members");
+  const listedNames = Array.isArray(memberList.json) ? memberList.json.map((m) => field<string>(m, "name")) : [];
+  check(
+    "team association: registered member listed in /members",
+    memberList.status === 200 && listedNames.includes("testuser"),
+    `status ${memberList.status}, names ${listedNames.join(",")}`,
+  );
+
+  // Clean up auth test data
+  const teamId1 = field<string>(reg1.json, "teamId");
+  const teamId3 = field<string>(reg3.json, "teamId");
+  if (teamId1 != null && teamId3 != null) {
+    const teamIds = [teamId1, teamId3];
+    await sql`delete from team_members where team_id = any(${teamIds})`;
+    await sql`delete from teams where id = any(${teamIds})`;
+  }
 } catch (err) {
   failures.push(`unexpected error: ${String(err)}`);
   console.error(err);
