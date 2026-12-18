@@ -25,8 +25,21 @@ Nothing here is deployed or verified. `vercel.json` and `api/index.ts` in the re
 - `prepare: false` — prepared statements are unsupported in transaction mode. **(Already set in `src/lib/db.ts`
   regardless of host.)**
 - App-side pool size ~1 per warm instance; raise only on evidence of queuing. **(Already `max: 1`.)**
-- `sslmode=require` (use `verify-full` + root cert if MITM protection is ever needed). **(Currently `ssl: "require"` is
-  hardcoded in `src/lib/db.ts` — this must become conditional for local Postgres, which has no SSL.)**
+- `sslmode=require` (use `verify-full` + root cert if MITM protection is ever needed). **(Already handled:
+  `src/lib/db.ts` follows the connection string's `sslmode` — require/verify-full turns SSL on, absent/disable leaves it
+  off for local Postgres.)**
+
+## Row-Level Security (RLS) — future hardening
+
+Tenancy is enforced today at the query layer: every store query filters by `tenant_id` resolved from the verified
+`x-api-key`. That is correct but single-layer — a future bug in one query could leak across tenants. When hosting is
+picked up, add Postgres RLS as defense-in-depth:
+
+- `alter table notes enable row level security;` with a policy comparing `tenant_id` to a per-request setting
+  (`set local app.tenant_id = ...` inside each transaction, or a JWT claim when Supabase Auth lands).
+- Same for `api_keys` (or keep it service-role-only, since only the server reads it).
+- Keep the query-layer filter too — RLS is a second layer, not a replacement (see the supabase-postgres-best-practices
+  RLS rules in `.agents/skills/`).
 
 ## Environment variables on the Vercel project
 
