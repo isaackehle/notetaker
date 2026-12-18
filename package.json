@@ -14,7 +14,15 @@
     "lint:md": "rumdl check .",
     "changeset:version": "changeset version",
     "changeset:tag": "changeset tag",
+    "bump:patch": "changeset add --patch notetaker && changeset version && changeset tag",
+    "bump:minor": "changeset add --minor notetaker && changeset version && changeset tag",
+    "bump:major": "changeset add --major notetaker && changeset version && changeset tag",
+    "bump:manual": "changeset add && changeset version && changeset tag",
     "prepare": "lefthook install"
+  },
+  "dependencies": {
+    "hono": "^5.0.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
