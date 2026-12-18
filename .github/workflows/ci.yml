@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same ref makes the in-flight run obsolete.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: Lint, format, types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5 # matches package.json "packageManager"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type-check
+        run: bunx tsc --noEmit
+
+      - name: Lint (oxlint)
+        run: bun run lint
+
+      - name: Format check (oxfmt)
+        run: bun run format:check
+
+      - name: Markdown lint (rumdl)
+        run: bun run lint:md
+
+  smoke:
+    name: Smoke test (Postgres)
+    runs-on: ubuntu-latest
+
+    # The smoke test boots the real app against a real database. Ephemeral
+    # service container: nothing here persists beyond the job.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: notetaker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d notetaker" --health-interval 5s --health-timeout 5s --health-retries
+          10
+
+    env:
+      # Local Postgres needs no sslmode — src/lib/db.ts turns SSL off unless
+      # the URL asks for require/verify-full.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/notetaker
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Smoke test
+        # scripts/ensure-db.ts runs first and creates the database/schema
+        # idempotently, so no separate migration step is needed.
+        run: bun run smoke
