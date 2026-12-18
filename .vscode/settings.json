@@ -4,10 +4,12 @@
   "editor.formatOnSave": true,
   "editor.formatOnSaveMode": "file",
   "[typescript]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode"
+    "editor.defaultFormatter": "oxc.oxc-vscode",
+    "editor.formatOnSave": true
   },
   "[javascript]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode"
+    "editor.defaultFormatter": "oxc.oxc-vscode",
+    "editor.formatOnSave": true
   },
   "[json]": {
     "editor.defaultFormatter": "oxc.oxc-vscode"
@@ -15,12 +17,21 @@
   "[jsonc]": {
     "editor.defaultFormatter": "oxc.oxc-vscode"
   },
+  // Markdown must be formatted by oxc, NOT rumdl: only oxfmt's proseWrap
+  // reflows lines to the 120-char limit (.oxfmtrc.json printWidth). rumdl fmt
+  // fixes syntax but never wraps long lines. rumdl stays the markdown linter
+  // (MD013 diagnostics + lefthook `md` check). A user-level defaultFormatter
+  // of rvben.rumdl for [markdown] is overridden by this workspace setting.
   "[markdown]": {
     "editor.defaultFormatter": "oxc.oxc-vscode"
   },
   // Apply oxlint auto-fixes after formatting, on save.
   "editor.codeActionsOnSave": {
-    "source.fixAll.oxc": "always"
+    "source.fixAll.oxc": "always",
+    // TypeScript server: sorts/groups imports and drops unused ones on save.
+    // oxfmt formats but never reorders imports; oxlint has no import-order
+    // rule — this code action is the only thing that organizes imports.
+    "source.organizeImports": "always"
   },
   "workbench.colorCustomizations": {
     "activityBar.activeBackground": "#6925ea",

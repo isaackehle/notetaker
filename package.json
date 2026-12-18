@@ -8,6 +8,9 @@
     "url": "https://github.com/isaackehle/notetaker.git"
   },
   "scripts": {
+    "dev": "bun run --env-file=.env.local src/dev.ts",
+    "smoke": "bun scripts/smoke-test.ts",
+    "db:apply": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f supabase/migrations/0001_init.sql",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint .",
@@ -21,11 +24,14 @@
     "prepare": "lefthook install"
   },
   "dependencies": {
+    "@hono/zod-validator": "^0.9.1",
     "hono": "^5.0.3",
+    "postgres": "^4.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
+    "@types/bun": "^1.4.5",
     "lefthook": "^2.3.3",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",

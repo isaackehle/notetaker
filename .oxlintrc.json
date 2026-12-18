@@ -9,7 +9,11 @@
     "typescript/no-floating-promises": "error",
     "typescript/no-unnecessary-condition": "warn",
     "oxc/missing-throw": "error",
-    "oxc/no-async-endpoint-handlers": "error",
+
+    // Express-only rule: its premise (an unhandled rejected promise crashes
+    // the server) does not hold for Hono, which awaits async middleware and
+    // route handlers natively.
+    "oxc/no-async-endpoint-handlers": "off",
 
     // Stricter-than-default type-safety rules.
     "typescript/no-explicit-any": "error",

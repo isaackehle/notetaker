@@ -25,7 +25,7 @@
 ## Particulars
 
 - Language - Typescript
-- Storage - PostgreSQL hosted on Supabase
+- Storage - local PostgreSQL (Supabase hosting is a future phase, see `docs/future_deployment_plan.md`)
 - Framework - Hono (v5)
 - Schema - zod (v4)
 - Endpoints - see Endpoints below
@@ -33,6 +33,11 @@
 - Package builder - bun
 
 ## Decisions
+
+### Deliverable
+
+- A **runnable REST service** plus a **README**. That is the bar for this phase.
+- "Runnable" means: clone, `bun install`, set `DATABASE_URL`, apply the schema, `bun run dev` — and the endpoints work.
 
 ### Why Hono
 
@@ -85,36 +90,31 @@
   - a team of reviewers can simply enter in their names for uniqueness.
   - Names will be normalized: to lowercase, spaces removed, special characters removed.
 
-### Deployment (Vercel + Supabase)
+### Storage (local PostgreSQL now; Supabase later)
 
-- Vercel has no first-party database: Vercel Postgres was retired (existing DBs moved to Neon, Dec 2024). New projects
-  connect to external Postgres, so Supabase hosts the database and Vercel hosts the app.
-- Connection: transaction-mode shared pooler (the only supported shape for serverless; direct connections are IPv6-only
-  and session mode suits long-lived backends, not functions).
-  - URL shape: `postgresql://postgres.[PROJECT-REF]:[PASSWORD]@[POOLER-HOST]:6543/postgres`
-  - Copy from Supabase Dashboard → Connect → **Transaction pooler**; do not hand-compose the pooler host.
-- Driver settings for serverless (most connection failures come down to these three):
-  - `prepare: false` — prepared statements are unsupported in transaction mode.
-  - App-side pool size ~1 per warm instance; raise only on evidence of queuing.
-  - `sslmode=require` (use `verify-full` + root cert if MITM protection is ever needed).
-- Environment variables on the Vercel project:
-  - `DATABASE_URL` — the transaction-pooler connection string above (secret; set in Vercel project settings, never
-    committed).
-  - Optional: `SUPABASE_PROJECT_REF` / dashboard URL for operational references; no anon/service keys are needed because
-    the backend talks raw SQL over TCP, not through Supabase's REST/auth layer.
-  - Alternatively, link the Supabase↔Vercel integration, which injects connection strings automatically (their
-    edge-runtime templates append `?workaround=supabase-pooler.vercel`).
-- Migrations run outside the request path: apply schema changes via `supabase db push` / SQL migrations in-repo, not at
-  deploy time from serverless code.
-- Local dev connects to the same Supabase database over the session pooler (port 5432) when on an IPv4-only network, or
-  direct connection on IPv6; both support prepared statements and cursors.
+- This phase targets **local PostgreSQL** (dev machines run Postgres 18 via Homebrew). Other relational databases could
+  work later, but PostgreSQL is the requirement for now.
+- Driver: Postgres.js (`postgres`), parameterized queries only, no ORM.
+- Connection comes from a single env var, `DATABASE_URL` — swapping to hosted Postgres later is a config change, not a
+  code change.
+- Schema lives in `supabase/migrations/0001_init.sql` (SQL, applied out-of-band via `psql`, never from the request
+  path). The directory name is forward-looking: when Supabase hosting is picked up, `supabase db push` applies the same
+  files. See `docs/future_deployment_plan.md`.
+- SSL is required when `DATABASE_URL` points at a hosted database, and off for local Postgres: the driver options follow
+  the connection string's `sslmode` (`require`/`verify-full` → SSL on; absent/`disable` → SSL off).
+
+### Deployment — future phase
+
+- Deploying to Vercel + Supabase is **deferred**. The research for it (pooler shapes, driver settings, env vars) is
+  parked in `docs/future_deployment_plan.md` so it is not lost.
+- Current deployment target: none — the service runs locally. `vercel.json` and `api/index.ts` exist so the Vercel path
+  is wired but unexercised; treat them as scaffolding for the future phase, not verified infrastructure.
 
 ### Toolchain
 
-- Package builder - bun (1.4); Node >= 24; runtime deps today: `hono` ^5, `zod` ^4. Planned: Postgres driver for
-  Supabase — Postgres.js (`postgres`) per Supabase's serverless guidance (`prepare: false`, see Deployment above). Not
-  installed yet; added when the storage layer lands.
-- Deployment target: Vercel.
+- Package builder - bun (1.4); Node >= 24; runtime deps today: `hono` ^5, `zod` ^4, `postgres` ^4 (Postgres.js),
+  `@hono/zod-validator`.
+- Deployment target: none yet (local only) — see "Deployment — future phase" above.
 - Versions via changesets (`bun run bump:patch|minor|major|manual`); Conventional Commits enforced by lefthook.
 - Formatting/linting: oxfmt + oxlint (line width 120), rumdl for markdown; PROMPTS.md excluded from formatting.
 - Editor: `.vscode/settings.json` formats + lints md/ts on save via the `oxc.oxc-vscode` extension.

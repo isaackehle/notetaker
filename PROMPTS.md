@@ -481,3 +481,37 @@ and a minimal `tsconfig.json` (strict, noEmit); `options.typeAware: true` enable
 Verified with probe files: `no-explicit-any`, `filename-case`, `no-shadow`, `strict-boolean-expressions`,
 and `no-floating-promises` all fire; repo lint is clean except one `no-unnecessary-condition` warning on
 the `noteUpdateSchema` refine (zod type-inference false positive — `Object.values` hides absent keys).
+
+---
+
+## 35. Status check after window reload
+
+**Tool:** Pi.dev
+
+> ok status after reloading the window?
+> We were movign to local postgres db, and making sure the run_me_local was going to init the db properly
+
+Result: Verified the local-Postgres migration survived the reload. `run_me_local.sh` + `scripts/ensure-db.ts`
+bootstrap the Homebrew PG instance (`.env.local` → `postgresql://localhost:5432/notetaker`); DB and schema already
+existed. A live curl pass covered health, CRUD, members, missing-tenant 401, delete; `tsc` clean. Found ~20 oxlint
+errors in the new files under the stricter rules, nothing committed yet, and leftover `alpha`/`beta`/`default`
+smoke tenants plus 3 test notes in the DB.
+
+---
+
+## 36. Smoke test as a script + repo skill; lint fixes; staged; tenant auto-cleanup
+
+**Tool:** Pi.dev
+
+> save the smoke test as a file/check list so it's not repeated.  as a repo skill if its better
+> 1 - fix them
+> 2 - mark all changes as to be committed
+> 3 - the tenants from smoke tests need to be auto cleaned
+
+Result: `scripts/smoke-test.ts` (`bun run smoke`) now owns the smoke test: 19 checks over real HTTP against the
+real DB, throwaway `smoke-%` tenants, auto-cleanup in a `finally` block, exit-code contract. Documented as the
+`local-smoke-test` repo skill (`.agents/skills/`, symlinked into `.claude/skills/`) and in the README. Lint fixed:
+explicit null checks, `NoteRow` typing in the store, typed Hono middleware — and a real bug found en route:
+`validateNoteResponse` was registered after the routes, so Hono never ran it; moved before them. The Express-only
+`oxc/no-async-endpoint-handlers` rule is off in `.oxlintrc.json` (Hono awaits async handlers natively). Leftover
+tenants wiped. `tsc`, `oxlint`, `oxfmt` clean; smoke 19/19. All changes staged (`git add -A`), not committed.

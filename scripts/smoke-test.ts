@@ -1,0 +1,257 @@
+// End-to-end smoke test for the local stack. Run: bun run smoke
+//
+// Boots the real app (src/server.ts) against the real database on a random
+// port, exercises the API surface over HTTP, then deletes every tenant and
+// note it created — the run leaves no test data behind. The schema bootstrap
+// (scripts/ensure-db.ts) runs first, the same path run_me_local.sh uses.
+//
+// Prerequisite: a reachable PostgreSQL. DATABASE_URL comes from .env.local
+// (Bun loads it automatically) or the environment.
+// Exit code 0 = all checks passed, 1 = at least one failure.
+
+if (process.env.DATABASE_URL === undefined || process.env.DATABASE_URL.length === 0) {
+  console.error("DATABASE_URL is not set.");
+  console.error("    Put it in .env.local (Bun loads it automatically) or export it, e.g.:");
+  console.error("    DATABASE_URL=postgresql://localhost:5432/notetaker bun run smoke");
+  process.exit(1);
+}
+
+// Imported after the env check so the friendly message above wins over the
+// pool's module-level throw.
+const { app } = await import("../src/server");
+const { sql } = await import("../src/lib/db");
+const { join } = await import("node:path");
+
+// --- bootstrap: the same first-start path run_me_local.sh uses -----------------
+
+const bootstrap = Bun.spawn(["bun", join(import.meta.dir, "ensure-db.ts")], {
+  stdout: "inherit",
+  stderr: "inherit",
+});
+if ((await bootstrap.exited) !== 0) {
+  console.error("Database bootstrap failed — fix PostgreSQL before smoke testing.");
+  process.exit(1);
+}
+
+// --- check bookkeeping ----------------------------------------------------------
+
+let passed = 0;
+const failures: string[] = [];
+
+function check(name: string, ok: boolean, detail = ""): void {
+  if (ok) {
+    passed += 1;
+    console.log(`  ok   ${name}`);
+  } else {
+    failures.push(name);
+    console.log(`  FAIL ${name}${detail === "" ? "" : ` — ${detail}`}`);
+  }
+}
+
+// --- run the real server ---------------------------------------------------------
+
+const stamp = Date.now();
+const tenantA = `smoke-a-${stamp}`;
+const tenantB = `smoke-b-${stamp}`;
+const author = "Smoke Tester"; // exercises x-author normalization
+
+const server = Bun.serve({ port: 0, fetch: app.fetch });
+const base = `http://127.0.0.1:${server.port}`;
+
+interface ApiResult {
+  status: number;
+  json: unknown;
+}
+
+async function req(
+  method: string,
+  path: string,
+  options: { tenant?: string | null; body?: unknown; author?: string } = {},
+): Promise<ApiResult> {
+  const tenant = options.tenant === undefined ? tenantA : options.tenant;
+  const headers = new Headers({ "content-type": "application/json" });
+  if (tenant !== null) {
+    headers.set("x-tenant", tenant);
+  }
+  if (options.author !== undefined) {
+    headers.set("x-author", options.author);
+  }
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+  const text = await res.text();
+  let json: unknown = null;
+  if (text !== "") {
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null; // non-JSON body (e.g. 204)
+    }
+  }
+  return { status: res.status, json };
+}
+
+function field<T>(value: unknown, key: string): T | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  return (value as Record<string, unknown>)[key] as T | undefined;
+}
+
+function rows(result: ApiResult): unknown[] {
+  return Array.isArray(result.json) ? result.json : [];
+}
+
+try {
+  console.log(`smoke: ${base} — tenants ${tenantA} / ${tenantB}\n`);
+
+  // Health + auth gate.
+  const health = await req("GET", "/health", { tenant: null });
+  check(
+    "health reports db up",
+    health.status === 200 && field<boolean>(health.json, "ok") === true,
+    `status ${health.status}`,
+  );
+
+  const noTenant = await req("GET", "/notes", { tenant: null });
+  check("missing x-tenant rejected", noTenant.status === 401, `status ${noTenant.status}`);
+
+  // Create: parent, then child under it.
+  const parent = await req("POST", "/notes", {
+    body: { title: "Smoke parent", content: "parent note", tags: ["smoke"] },
+    author,
+  });
+  const parentId = field<string>(parent.json, "id");
+  check("create note", parent.status === 201 && typeof parentId === "string", `status ${parent.status}`);
+
+  const child = await req("POST", "/notes", {
+    body: { title: "Smoke child", content: "child note", parentId },
+    author,
+  });
+  const childId = field<string>(child.json, "id");
+  check(
+    "create child note",
+    child.status === 201 && field<string | null>(child.json, "parentId") === parentId,
+    `status ${child.status}`,
+  );
+
+  // Read.
+  const fetched = await req("GET", `/notes/${String(parentId)}`);
+  check("get note by id", fetched.status === 200 && field<string>(fetched.json, "title") === "Smoke parent");
+
+  // Update.
+  const patched = await req("PATCH", `/notes/${String(parentId)}`, { body: { title: "Smoke parent v2" } });
+  check("patch note", patched.status === 200 && field<string>(patched.json, "title") === "Smoke parent v2");
+
+  // Parent rules: a note cannot parent itself; another tenant's note cannot be a parent.
+  const selfParent = await req("PATCH", `/notes/${String(parentId)}`, { body: { parentId } });
+  check("self-parent rejected", selfParent.status === 422, `status ${selfParent.status}`);
+
+  const crossTenantParent = await req("POST", "/notes", {
+    tenant: tenantB,
+    body: { title: "B note", content: "b", parentId },
+  });
+  check("cross-tenant parent rejected", crossTenantParent.status === 422, `status ${crossTenantParent.status}`);
+
+  // Duplicate.
+  const dup = await req("POST", `/notes/${String(parentId)}/duplicate`, { author });
+  check("duplicate note", dup.status === 201 && field<string>(dup.json, "title") === "Smoke parent v2 (copy)");
+
+  // List + filters.
+  const list = await req("GET", "/notes?limit=50");
+  check("list notes", list.status === 200 && rows(list).length === 3, `got ${rows(list).length}`);
+
+  const search = await req("GET", "/notes?search=child");
+  check("search filter", search.status === 200 && rows(search).length === 1, `got ${rows(search).length}`);
+
+  const byAuthor = await req("GET", "/notes?author=smoketester");
+  check(
+    "author filter (normalized)",
+    byAuthor.status === 200 && rows(byAuthor).length === 3,
+    `got ${rows(byAuthor).length}`,
+  );
+
+  // Members view (derived from note authors).
+  const members = await req("GET", "/members");
+  const memberNames = rows(members).map((member) => field<string>(member, "name"));
+  check(
+    "members list",
+    members.status === 200 && memberNames.includes("smoketester"),
+    `got ${JSON.stringify(memberNames)}`,
+  );
+
+  // Upsert: update by id, create without id.
+  const upsertUpdate = await req("PUT", "/notes", {
+    body: { id: parentId, title: "Smoke parent v3", content: "upserted" },
+  });
+  check(
+    "upsert updates by id",
+    upsertUpdate.status === 200 &&
+      field<string>(upsertUpdate.json, "id") === parentId &&
+      field<string>(upsertUpdate.json, "content") === "upserted",
+    `status ${upsertUpdate.status}`,
+  );
+
+  const upsertCreate = await req("PUT", "/notes", { body: { title: "Upsert created", content: "no id" }, author });
+  check(
+    "upsert creates without id",
+    upsertCreate.status === 200 && typeof field<string>(upsertCreate.json, "id") === "string",
+  );
+
+  // Tenant isolation: B cannot see or fetch A's notes.
+  const otherList = await req("GET", "/notes", { tenant: tenantB });
+  const otherGet = await req("GET", `/notes/${String(parentId)}`, { tenant: tenantB });
+  check(
+    "tenant isolation",
+    otherList.status === 200 && rows(otherList).length === 0 && otherGet.status === 404,
+    `list ${rows(otherList).length}, get ${otherGet.status}`,
+  );
+
+  // Delete: children detach, the note goes away, deleting again 404s.
+  const delParent = await req("DELETE", `/notes/${String(parentId)}`);
+  const childAfter = await req("GET", `/notes/${String(childId)}`);
+  check(
+    "delete detaches children",
+    delParent.status === 204 && childAfter.status === 200 && field<string | null>(childAfter.json, "parentId") === null,
+    `delete ${delParent.status}, child ${childAfter.status}`,
+  );
+
+  const delMissing = await req("DELETE", `/notes/${String(parentId)}`);
+  check("delete missing note 404s", delMissing.status === 404, `status ${delMissing.status}`);
+} catch (err) {
+  failures.push(`unexpected error: ${String(err)}`);
+  console.error(err);
+} finally {
+  await server.stop();
+
+  // --- auto-cleanup: remove every tenant and note this run created ---------------
+  const tenantRows = await sql<{ id: string }[]>`
+    select id from tenants where slug = any(${[tenantA, tenantB]})
+  `;
+  const tenantIds = tenantRows.map((row) => row.id);
+  if (tenantIds.length > 0) {
+    // Detach first so the self-referencing parent_id FK never dangles, then
+    // notes before tenants (FK order).
+    await sql`update notes set parent_id = null where tenant_id = any(${tenantIds})`;
+    await sql`delete from notes where tenant_id = any(${tenantIds})`;
+    await sql`delete from tenants where id = any(${tenantIds})`;
+  }
+  const leftover = await sql<{ count: number }[]>`
+    select count(*)::int as count from tenants where slug like ${"smoke-%"}
+  `;
+  const leftoverCount = leftover.length > 0 ? leftover[0].count : -1;
+  check("auto-cleanup left no smoke tenants", leftoverCount === 0, `leftover ${leftoverCount}`);
+
+  await sql.end();
+}
+
+// --- summary ---------------------------------------------------------------------
+
+if (failures.length > 0) {
+  console.log(`\nsmoke: ${passed} passed, ${failures.length} FAILED`);
+  for (const name of failures) {
+    console.log(`  - ${name}`);
+  }
+  process.exit(1);
+}
+console.log(`\nsmoke: ${passed}/${passed} checks passed`);
