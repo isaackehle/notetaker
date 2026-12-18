@@ -1,5 +1,14 @@
 # notetaker
 
+## 0.2.0
+
+### Minor Changes
+
+- Add simple-auth registration: `POST /register` creates (or dedupes) a user in a
+  team, with names normalized to lowercase alphanumerics. Backed by new
+  `teams`/`team_members` tables (migration `0003_auth.sql`); `GET /members` now
+  serves registered team members instead of note authors.
+
 ## 0.1.0
 
 ### Minor Changes
