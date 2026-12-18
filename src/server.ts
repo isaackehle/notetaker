@@ -93,16 +93,21 @@ app.put("/notes", zValidator("json", noteUpsertSchema), async (c) => {
   const ctx = c.get("ctx");
   const body = c.req.valid("json");
   await assertParentInTenant(ctx.tenantId, body.parentId);
-  const note = await store.upsertNote({
-    id: body.id,
-    tenantId: ctx.tenantId,
-    author: getAuthor(c.req.raw.headers),
-    title: body.title,
-    content: body.content,
-    tags: body.tags,
-    parentId: body.parentId,
-  });
-  return c.json(note);
+  try {
+    const note = await store.upsertNote({
+      id: body.id,
+      tenantId: ctx.tenantId,
+      author: getAuthor(c.req.raw.headers),
+      title: body.title,
+      content: body.content,
+      tags: body.tags,
+      parentId: body.parentId,
+    });
+    return c.json(note);
+  } catch (err) {
+    if (err instanceof store.NotFoundError) return c.json({ error: "Note not found" }, 404);
+    throw err;
+  }
 });
 
 app.patch("/notes/:id", idParams, zValidator("json", noteUpdateSchema), async (c) => {

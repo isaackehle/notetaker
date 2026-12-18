@@ -10,7 +10,11 @@
   "scripts": {
     "dev": "bun run --env-file=.env.local src/dev.ts",
     "smoke": "bun scripts/smoke-test.ts",
-    "db:apply": "for f in supabase/migrations/*.sql; do psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f \"$f\" || exit 1; done",
+    "scenarios": "bun scripts/scenarios/run-all.ts",
+    "scenarios:meeting": "bun scripts/scenarios/meeting-notes.ts",
+    "scenarios:tasks": "bun scripts/scenarios/task-triage.ts",
+    "scenarios:teams": "bun scripts/scenarios/two-teams.ts",
+    "db:apply": "bun scripts/apply-migrations.ts",
     "provision": "bun run --env-file=.env.local scripts/provision.ts",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
