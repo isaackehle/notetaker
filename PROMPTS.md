@@ -558,5 +558,5 @@ Result: Confirmed the endpoints already exist — nothing rebuilt. Closed both g
 via filter and endpoint, change parent, remove parent via `parentId: null`, plus tenant isolation on the children
 endpoint. First run caught a wrong expectation (the duplicate keeps the source's own null parent, so it is a sibling,
 not a second child) — counts corrected, not the code. Design doc endpoint list + schema list updated; README and the
-`local-smoke-test` skill coverage lists updated. `tsc`, `oxlint`, `oxfmt`, `rumdl` clean; smoke 26/26. Committed —
-this entry ships inside the commit it describes.
+`local-smoke-test` skill coverage lists updated. `tsc`, `oxlint`, `oxfmt`, `rumdl` clean; smoke 26/26.
+Committed as `40947d7`.
