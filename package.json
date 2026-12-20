@@ -11,6 +11,7 @@
     "dev": "bun run --env-file=.env.local src/dev.ts",
     "smoke": "bun scripts/smoke-test.ts",
     "scenarios": "bun scripts/scenarios/run-all.ts",
+    "scenarios:hierarchy": "bun scripts/scenarios/reorganize.ts",
     "scenarios:meeting": "bun scripts/scenarios/meeting-notes.ts",
     "scenarios:tasks": "bun scripts/scenarios/task-triage.ts",
     "scenarios:teams": "bun scripts/scenarios/two-teams.ts",
