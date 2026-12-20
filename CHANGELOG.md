@@ -1,5 +1,13 @@
 # notetaker
 
+## 0.2.2
+
+### Patch Changes
+
+- Add reorganize scenario: 13-check user journey covering reparenting, explicit
+  detach, subtree moves, and self-parent rejection. Also documents the gap that
+  cycle attempts (A → B → A) are currently accepted at the storage layer.
+
 ## 0.2.1
 
 ### Patch Changes
