@@ -48,6 +48,9 @@ export async function resolveContext(headers: Headers): Promise<AuthContext | nu
  * Register a new user with a team.
  * If the team doesn't exist, it's created.
  * If the user already exists in the team, the existing record is returned.
+ *
+ * If a tenant's slug matches the normalized team name, the team is linked to
+ * that tenant so /members can scope the roster per tenant.
  */
 export async function registerUser(
   teamName: string,
@@ -56,11 +59,18 @@ export async function registerUser(
   const normalizedTeam = normalizeName(teamName);
   const normalizedUser = normalizeName(userName);
 
+  // Look up a tenant whose slug matches the raw team name (slugs contain
+  // hyphens that normalization would strip).
+  const tenantRows = await sql<{ id: string }[]>`
+    select id from tenants where slug = ${teamName}
+  `;
+  const tenantId = tenantRows.length > 0 ? tenantRows[0].id : null;
+
   // Create the team if it doesn't exist; return it either way.
   const team = await sql<{ id: string; name: string }[]>`
-    insert into teams (name)
-    values (${normalizedTeam})
-    on conflict (name) do update set name = excluded.name
+    insert into teams (name, tenant_id)
+    values (${normalizedTeam}, ${tenantId})
+    on conflict (name) do update set name = excluded.name, tenant_id = excluded.tenant_id
     returning id, name
   `;
   if (team.length === 0) return null;

@@ -391,12 +391,17 @@ try {
     `status ${regNorm.status}, name ${String(field<string>(regNorm.json, "name"))}`,
   );
 
-  // Test team association: a registered member shows up in GET /members
+  // Test team association: register under the smoke tenant's slug so the team
+  // links to that tenant, then verify the member appears in GET /members.
+  const _regScoped = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: tenantA, userName: "Scoped User" },
+  });
   const memberList = await req("GET", "/members");
   const listedNames = Array.isArray(memberList.json) ? memberList.json.map((m) => field<string>(m, "name")) : [];
   check(
     "team association: registered member listed in /members",
-    memberList.status === 200 && listedNames.includes("testuser"),
+    memberList.status === 200 && listedNames.includes("scopeduser"),
     `status ${memberList.status}, names ${listedNames.join(",")}`,
   );
 
@@ -420,6 +425,9 @@ try {
   // notes before tenants (FK order). api_keys rows cascade with the tenants.
   await sql`update notes set parent_id = null where tenant_id = any(${tenantIds})`;
   await sql`delete from notes where tenant_id = any(${tenantIds})`;
+  // Teams and team_members linked to these tenants must go before tenants.
+  await sql`delete from team_members where team_id in (select id from teams where tenant_id = any(${tenantIds}))`;
+  await sql`delete from teams where tenant_id = any(${tenantIds})`;
   await sql`delete from tenants where id = any(${tenantIds})`;
   const leftover = await sql<{ count: number }[]>`
     select count(*)::int as count from tenants where slug like ${"smoke-%"}
