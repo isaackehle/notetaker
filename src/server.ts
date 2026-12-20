@@ -98,6 +98,11 @@ app.put("/notes", zValidator("json", noteUpsertSchema), async (c) => {
   const ctx = c.get("ctx");
   const body = c.req.valid("json");
   await assertParentInTenant(ctx.tenantId, body.parentId);
+  // Cycle guard for the update path of an upsert: a fresh insert has no
+  // descendants, so only an explicit id can create a cycle.
+  if (body.id !== undefined && body.parentId !== undefined) {
+    await assertNoCycle(ctx.tenantId, body.id, body.parentId);
+  }
   try {
     const note = await store.upsertNote({
       id: body.id,
