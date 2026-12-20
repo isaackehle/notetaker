@@ -15,6 +15,7 @@
     "scenarios:meeting": "bun scripts/scenarios/meeting-notes.ts",
     "scenarios:tasks": "bun scripts/scenarios/task-triage.ts",
     "scenarios:teams": "bun scripts/scenarios/two-teams.ts",
+    "scenarios:scaleup": "bun scripts/scenarios/scale-up.ts",
     "db:apply": "bun scripts/apply-migrations.ts",
     "provision": "bun run --env-file=.env.local scripts/provision.ts",
     "format": "oxfmt --write .",
