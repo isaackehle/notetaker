@@ -4,11 +4,7 @@
 // The journey: a member reorganizes their board — moving a task from one
 // project to another, detaching a task to the top level, moving a whole
 // project (subtree and all) under another, and getting a clear rejection
-// when a note tries to become its own parent.
-//
-// Cycle attempts (A → B → A) are deliberately not asserted here: the server
-// rejects self-parent and cross-tenant parents but does not (yet) walk the
-// ancestor chain, so a cycle is currently accepted at the storage layer.
+// when a move would create a cycle (self-parent or ancestor-under-descendant).
 
 import { field, hasId, rows, runScenario } from "./harness";
 
@@ -121,14 +117,17 @@ await runScenario(`reorganize (tenant scen-reorg-${stamp})`, async (ctx) => {
     `got ${rows(launchChildrenFinal).length}`,
   );
 
-  // --- Self-parent is rejected ------------------------------------------------------------
+  // --- Cycles are rejected ---------------------------------------------------------------
+
+  const cycle = await req("PATCH", `/notes/${String(launchId)}`, { body: { parentId: taskAId } });
+  check("cycle rejected with 422 (parent under own descendant)", cycle.status === 422, `status ${cycle.status}`);
 
   const selfParent = await req("PATCH", `/notes/${String(launchId)}`, { body: { parentId: launchId } });
   check("self-parent rejected with 422", selfParent.status === 422, `status ${selfParent.status}`);
 
   const launchFinal = await req("GET", `/notes/${String(launchId)}`);
   check(
-    "rejected self-parent left the note unchanged",
+    "rejected parent changes left the note unchanged",
     launchFinal.status === 200 && field<string | null>(launchFinal.json, "parentId") === null,
     `parentId ${String(field<string | null>(launchFinal.json, "parentId"))}`,
   );

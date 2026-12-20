@@ -2,6 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { type Context, Hono, type Next } from "hono";
 import { z } from "zod";
 import { type AuthContext, normalizeName, registerUser, resolveContext } from "./lib/auth";
+import { sql } from "./lib/db";
 import * as store from "./lib/store";
 import {
   noteChildrenQuerySchema,
@@ -86,6 +87,10 @@ app.post("/notes", zValidator("json", noteCreateSchema), async (c) => {
     tags: body.tags,
     parentId: body.parentId,
   });
+  // On creation, walk the ancestor chain to reject cycles (A → B → A).
+  if (body.parentId !== undefined) {
+    await assertNoCycle(ctx.tenantId, note.id, body.parentId);
+  }
   return c.json(note, 201);
 });
 
@@ -118,6 +123,9 @@ app.patch("/notes/:id", idParams, zValidator("json", noteUpdateSchema), async (c
     await assertParentInTenant(ctx.tenantId, body.parentId);
     if (body.parentId === id) {
       return c.json({ error: "A note cannot be its own parent" }, 422);
+    }
+    if (body.parentId !== null) {
+      await assertNoCycle(ctx.tenantId, id, body.parentId);
     }
   }
   try {
@@ -230,9 +238,30 @@ async function assertParentInTenant(tenantId: string, parentId: string | null | 
   }
 }
 
+/**
+ * Walk up the parent chain and reject if the candidate parent is a descendant
+ * of the note — preventing cycles (A → B → A, or deeper).
+ */
+async function assertNoCycle(tenantId: string, noteId: string, candidateParentId: string): Promise<void> {
+  if (candidateParentId === noteId) {
+    throw new ParentError("A note cannot be its own parent");
+  }
+  let currentId: string | null = candidateParentId;
+  while (currentId !== null) {
+    const [row]: [{ parent_id: string | null } | undefined] = await sql`
+      select parent_id from notes where id = ${currentId}::uuid and tenant_id = ${tenantId}::uuid
+    `;
+    if (row == null) break; // parent not in same tenant or doesn't exist
+    if (row.parent_id === noteId) {
+      throw new ParentError("parentId would create a cycle in the note hierarchy");
+    }
+    currentId = row.parent_id;
+  }
+}
+
 class ParentError extends Error {
-  constructor() {
-    super("parentId must reference an existing note in the same tenant");
+  constructor(message = "parentId must reference an existing note in the same tenant") {
+    super(message);
   }
 }
 
