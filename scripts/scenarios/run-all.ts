@@ -7,7 +7,7 @@
 
 import { join } from "node:path";
 
-const scenarios = ["meeting-notes", "task-triage", "two-teams"];
+const scenarios = ["meeting-notes", "task-triage", "two-teams", "reorganize"];
 
 const results: { name: string; code: number }[] = [];
 for (const name of scenarios) {
