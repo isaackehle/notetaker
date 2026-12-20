@@ -1,5 +1,12 @@
 # notetaker
 
+## 0.2.3
+
+### Patch Changes
+
+- 8f4e2b1: Reject parent-child cycles on note create/update: a note can no longer be made a child of itself or of any of its own
+  descendants (422 with a clear error). Valid reparenting, subtree moves, and detach (parentId null) are unaffected.
+
 ## 0.2.2
 
 ### Patch Changes
