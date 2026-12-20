@@ -4,6 +4,7 @@ import { z } from "zod";
 import { type AuthContext, normalizeName, registerUser, resolveContext } from "./lib/auth";
 import { sql } from "./lib/db";
 import * as store from "./lib/store";
+import { registerSchema } from "./schemas/auth";
 import {
   noteChildrenQuerySchema,
   noteCreateSchema,
@@ -14,7 +15,6 @@ import {
   noteUpsertSchema,
   type TeamMember,
 } from "./schemas/note";
-import { registerSchema } from "./schemas/auth";
 
 type Variables = {
   ctx: AuthContext;
