@@ -133,7 +133,23 @@ await runScenario(`meeting-notes (tenant scen-meeting-${stamp})`, async (ctx) =>
     `status ${futureWindow.status}`,
   );
 
-  // The team roster reflects who wrote what.
+  // Register the two authors so the /members roster reflects who wrote what.
+  // The team name must match the tenant slug so the team links to the tenant.
+  const slug = `scen-meeting-${stamp}`;
+  const regMaya = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: slug, userName: "Maya Torres" },
+  });
+  const regDevon = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: slug, userName: "Devon Park" },
+  });
+  check(
+    "register both authors",
+    regMaya.status === 201 && regDevon.status === 201,
+    `maya ${regMaya.status}, devon ${regDevon.status}`,
+  );
+
   const members = await req("GET", "/members");
   const memberNames = rows(members).map((member) => field<string>(member, "name"));
   check(

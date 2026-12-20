@@ -172,13 +172,20 @@ export async function runScenario(name: string, journey: (ctx: ScenarioContext) 
   } finally {
     await server.stop();
 
-    // --- auto-cleanup: remove every tenant and note this run created -------------
+    // --- auto-cleanup: remove every scenario tenant (this run + any leftovers) ----
     // Detach first so the self-referencing parent_id FK never dangles, then
     // notes before tenants (FK order). api_keys rows cascade with the tenants.
-    if (tenantIds.length > 0) {
-      await sql`update notes set parent_id = null where tenant_id = any(${tenantIds})`;
-      await sql`delete from notes where tenant_id = any(${tenantIds})`;
-      await sql`delete from tenants where id = any(${tenantIds})`;
+    // Clean all scen-% tenants so a previous failed run never poisons the next one.
+    const allScenTenants = await sql<{ id: string }[]>`
+      select id from tenants where slug like ${"scen-%"}
+    `;
+    const allIds = allScenTenants.map((t) => t.id);
+    if (allIds.length > 0) {
+      await sql`update notes set parent_id = null where tenant_id = any(${allIds})`;
+      await sql`delete from notes where tenant_id = any(${allIds})`;
+      await sql`delete from team_members where team_id in (select id from teams where tenant_id = any(${allIds}))`;
+      await sql`delete from teams where tenant_id = any(${allIds})`;
+      await sql`delete from tenants where id = any(${allIds})`;
     }
     const leftover = await sql<{ count: number }[]>`
       select count(*)::int as count from tenants where slug like ${"scen-%"}

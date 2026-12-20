@@ -185,12 +185,14 @@ export async function duplicateNote(tenantId: string, id: string, author: string
   });
 }
 
-export async function listTeamMembers(_tenantId: string): Promise<{ name: string; tenantId: string }[]> {
-  // Team members registered via POST /register (migration 0003_auth.sql).
+export async function listTeamMembers(tenantId: string): Promise<{ name: string; tenantId: string }[]> {
+  // Team members registered via POST /register (migration 0003_auth.sql),
+  // scoped to the requesting tenant via the team's tenant_id link.
   const rows = await sql<{ name: string; team_id: string }[]>`
     select tm.name, tm.team_id
     from team_members tm
     join teams t on t.id = tm.team_id
+    where t.tenant_id = ${tenantId}
     order by tm.name
   `;
   return rows.map((row) => ({ name: row.name, tenantId: row.team_id }));

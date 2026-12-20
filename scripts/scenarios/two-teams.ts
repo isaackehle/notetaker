@@ -127,6 +127,29 @@ await runScenario(`two-teams (tenants scen-team-a-${stamp} / scen-team-b-${stamp
 
   // --- Members are per team ---------------------------------------------------------------
 
+  // Register each author under their team name so the /members roster reflects
+  // who belongs to which team. The team name must match the tenant slug so
+  // the team links to the tenant.
+  const slugA = `scen-team-a-${stamp}`;
+  const slugB = `scen-team-b-${stamp}`;
+  const regAna = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: slugA, userName: "Ana Ruiz" },
+  });
+  const regBo = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: slugA, userName: "Bo Nguyen" },
+  });
+  const regCalie = await req("POST", "/register", {
+    apiKey: null,
+    body: { teamName: slugB, userName: "Calie Chen" },
+  });
+  check(
+    "register all three authors",
+    regAna.status === 201 && regBo.status === 201 && regCalie.status === 201,
+    `ana ${regAna.status}, bo ${regBo.status}, calie ${regCalie.status}`,
+  );
+
   const membersA = await req("GET", "/members", { apiKey: keyA });
   const membersB = await req("GET", "/members", { apiKey: keyB });
   const namesA = rows(membersA).map((member) => field<string>(member, "name"));
