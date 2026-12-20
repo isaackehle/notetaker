@@ -1,5 +1,14 @@
 # notetaker
 
+## 0.2.1
+
+### Patch Changes
+
+- Fix: `GET /members` is now scoped to the requesting tenant via a
+  `teams.tenant_id` link (migration `0004_team_tenant_link.sql`). `POST
+  /register` links a team to its tenant when the team name matches a tenant
+  slug; scenario/harness cleanup deletes auth tables in FK order.
+
 ## 0.2.0
 
 ### Minor Changes
